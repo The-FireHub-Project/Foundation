@@ -15,12 +15,13 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\Path;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    Appendable, Copyable, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable,
+    Appendable, ChecksumAware, Copyable, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable,
     DirectoryCopyable, DirectoryMovable, DirectoryWritable
 };
 use FireHub\Core\Boundary\IO\Stream\ {
     Readable as ReadableStream, Writable as WritableStream
 };
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Core\Foundation\Constant\Environment\Php\PlatformInfo;
 use FireHub\Foundation\IO\Storage\ {
     Permissions, Metadata
@@ -35,11 +36,13 @@ use FireHub\Foundation\Temporal\ {
     DateTime, UnixTimestamp
 };
 use FireHub\Foundation\Media\MediaType;
+use FireHub\Foundation\Hash\Digest;
 use FireHub\Core\Exception\FireHubException;
 use FireHub\Foundation\IO\Storage\Exception\ {
-    MetadataException, MimeTypeException
+    ChecksumException, MetadataException, MimeTypeException
 };
 use FireHub\Runtime;
+use Throwable;
 
 /**
  * ### Local filesystem storage driver
@@ -62,7 +65,7 @@ use FireHub\Runtime;
  * @since 1.0.0
  */
 final readonly class Local implements Readable, Appendable, Locatable, Copyable, Movable, Listable,
-    DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware {
+    DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware {
 
     /**
      * ### Storage path resolver
@@ -1189,6 +1192,54 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
             );
 
         }
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::locate() To locate the stored object.
+     * @uses \FireHub\Runtime\Hash::file() To calculate the file checksum.
+     * @uses \FireHub\Foundation\Hash\Digest To represent the calculated checksum.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ChecksumException If the checksum cannot be calculated.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
+     * symbolic link.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If an intermediate path component
+     * is not a directory.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
+     * storage root directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
+     */
+    public function checksum (Path $path, Algorithm $algorithm = Algorithm::SHA256):Digest {
+
+        $physical = $this->resolver->locate($path);
+
+        try {
+
+            $digest = Runtime\Hash::file(
+                $algorithm,
+                $physical
+            );
+
+            if ($digest !== false)
+                return new Digest(
+                    $algorithm,
+                    $digest
+                );
+
+        } catch (Throwable $exception) {
+
+            throw new ChecksumException(
+                previous: $exception
+            );
+
+        }
+
+        throw new ChecksumException;
 
     }
 

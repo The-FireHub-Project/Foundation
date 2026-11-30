@@ -15,10 +15,11 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\Path as PathContract;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    Appendable, Copyable, Listable, MetadataAware, MimeTypeAware, Movable, Readable,
+    Appendable, ChecksumAware, Copyable, Listable, MetadataAware, MimeTypeAware, Movable, Readable,
     DirectoryCopyable, DirectoryMovable, DirectoryWritable
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Foundation\IO\Storage\ {
     Path, Metadata
 };
@@ -27,11 +28,11 @@ use FireHub\Foundation\IO\Stream\ {
 };
 use FireHub\Foundation\IO\Storage\Internal\Memory\StoredObject;
 use FireHub\Foundation\ {
-    Media\MediaType, Temporal\DateTime
+    Hash\Digest, Media\MediaType, Temporal\DateTime
 };
 use FireHub\Core\Exception\FireHubException;
 use FireHub\Foundation\IO\Storage\Exception\ {
-    DirectoryAlreadyExistsException, DirectoryNotFoundException, DirectoryNotEmptyException,
+    ChecksumException, DirectoryAlreadyExistsException, DirectoryNotFoundException, DirectoryNotEmptyException,
     InvalidDirectoryDestinationException, InvalidObjectTypeException, MimeTypeException, ObjectNotFoundException
 };
 use FireHub\Runtime;
@@ -60,7 +61,7 @@ use Throwable;
  * @since 1.0.0
  */
 final class Memory implements Readable, Appendable, Copyable, Movable, Listable, DirectoryWritable,
-    DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware {
+    DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware {
 
     /**
      * ### Internal storage key prefix
@@ -1105,6 +1106,47 @@ final class Memory implements Readable, Appendable, Copyable, Movable, Listable,
 
             throw new MimeTypeException(
                 previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Memory::object() To get the stored object.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\StoredObject::contents() To get the stored object contents.
+     * @uses \FireHub\Runtime\Hash::hash() To calculate the checksum.
+     * @uses \FireHub\Foundation\Hash\Digest To represent the calculated checksum.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ChecksumException If the checksum cannot be calculated.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If the specified path identifies a
+     * non-existent stored object.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function checksum (PathContract $path, Algorithm $algorithm = Algorithm::SHA256):Digest {
+
+        $object = $this->object($path);
+
+        try {
+
+            return new Digest(
+                $algorithm,
+                Runtime\Hash::hash(
+                    $algorithm,
+                    $object->contents()
+                )
+            );
+
+        } catch (Throwable $exception) {
+
+            throw new ChecksumException(
+                previous: $exception,
             );
 
         }

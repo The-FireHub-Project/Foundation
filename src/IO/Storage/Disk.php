@@ -14,13 +14,14 @@
 namespace FireHub\Foundation\IO\Storage;
 
 use FireHub\Core\Boundary\IO\Storage\ {
-    Driver\MimeTypeAware,
+    Driver\ChecksumAware, Driver\MimeTypeAware,
     Disk as DiskContract, Driver, Metadata as MetadataContract, Path as PathContract
 };
 use FireHub\Core\Boundary\IO\Stream\Readable;
 use FireHub\Core\Type\ {
-    Media\MediaType, Temporal\DateTime
+    Hash\Digest, Media\MediaType, Temporal\DateTime
 };
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Foundation\IO\Storage\Exception\ {
     ObjectNotFoundException, UnsupportedOperationException
 };
@@ -1006,6 +1007,41 @@ final readonly class Disk implements DiskContract {
     }
 
     /**
+     * ### Retrieves the stored object last modification time
+     *
+     * Returns null if the underlying storage driver supports metadata retrieval but cannot provide the last
+     * modification time.
+     *
+     * <code>
+     * $modified = $disk->lastModified('example.txt');
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::metadata() To retrieve stored object metadata.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Metadata::lastModified() To retrieve the stored object last
+     * modification time.
+     *
+     * @param non-empty-string|\FireHub\Core\Boundary\IO\Storage\Path $path <p>
+     * Logical path of the stored object.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If metadata retrieval is
+     * unsupported.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return null|\FireHub\Core\Type\Temporal\DateTime<non-empty-string> Last modification time or null if
+     * unavailable.
+     */
+    public function lastModified (string|PathContract $path):?DateTime {
+
+        return $this->metadata($path)->lastModified();
+
+    }
+
+    /**
      * {@inheritDoc}
      *
      * <code>
@@ -1049,37 +1085,35 @@ final readonly class Disk implements DiskContract {
     }
 
     /**
-     * ### Retrieves the stored object last modification time
+     * @inheritDoc
      *
-     * Returns null if the underlying storage driver supports metadata retrieval but cannot provide the last
-     * modification time.
-     *
-     * <code>
-     * $modified = $disk->lastModified('example.txt');
-     * </code>
+     * @since 1.0.0
+     */
+    public function isChecksumAware ():bool {
+
+        return $this->driver instanceof ChecksumAware;
+
+    }
+
+    /**
+     * @inheritDoc
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Foundation\IO\Storage\Disk::metadata() To retrieve stored object metadata.
-     * @uses \FireHub\Core\Boundary\IO\Storage\Metadata::lastModified() To retrieve the stored object last
-     * modification time.
+     * @uses \FireHub\Foundation\IO\Storage\Disk::checksumAware() To get the checksum-aware driver.
+     * @uses \FireHub\Foundation\IO\Storage\Disk::path() To normalize the logical path.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\ChecksumAware::checksum() To get the stored object checksum.
      *
-     * @param non-empty-string|\FireHub\Core\Boundary\IO\Storage\Path $path <p>
-     * Logical path of the stored object.
-     * </p>
-     *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If metadata retrieval is
-     * unsupported.
-     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
      * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
-     *
-     * @return null|\FireHub\Core\Type\Temporal\DateTime<non-empty-string> Last modification time or null if
-     * unavailable.
      */
-    public function lastModified (string|PathContract $path):?DateTime {
+    public function checksum (string|PathContract $path, Algorithm $algorithm = Algorithm::SHA256):Digest {
 
-        return $this->metadata($path)->lastModified();
+        return $this->checksumAware()->checksum(
+            $this->path($path),
+            $algorithm
+        );
 
     }
 
@@ -1333,6 +1367,27 @@ final readonly class Disk implements DiskContract {
         if (!$this->driver instanceof MimeTypeAware)
             throw new UnsupportedOperationException(
                 'The storage driver does not support MIME type detection.'
+            );
+
+        return $this->driver;
+
+    }
+
+    /**
+     * ### Gets the checksum-aware storage driver
+     *
+     * @since 1.0.0
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying
+     * storage driver does not support checksum retrieval.
+     *
+     * @return \FireHub\Core\Boundary\IO\Storage\Driver\ChecksumAware Checksum-aware storage driver.
+     */
+    private function checksumAware ():ChecksumAware {
+
+        if (!$this->driver instanceof ChecksumAware)
+            throw new UnsupportedOperationException(
+                'The storage driver does not support checksum retrieval.'
             );
 
         return $this->driver;
