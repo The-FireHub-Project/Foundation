@@ -13,8 +13,8 @@
 
 namespace FireHub\Foundation\Hash;
 
-use FireHub\Runtime;
 use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Runtime;
 use HashContext;
 
 /**
