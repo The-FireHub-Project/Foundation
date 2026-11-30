@@ -15,7 +15,7 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\Path as PathContract;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    Appendable, Copyable, Listable, MetadataAware, Movable, Readable,
+    Appendable, Copyable, Listable, MetadataAware, MimeTypeAware, Movable, Readable,
     DirectoryCopyable, DirectoryMovable, DirectoryWritable
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
@@ -26,10 +26,13 @@ use FireHub\Foundation\IO\Stream\ {
     Copier, Memory as MemoryStream, Writer
 };
 use FireHub\Foundation\IO\Storage\Internal\Memory\StoredObject;
-use FireHub\Foundation\Temporal\DateTime;
+use FireHub\Foundation\ {
+    Media\MediaType, Temporal\DateTime
+};
+use FireHub\Core\Exception\FireHubException;
 use FireHub\Foundation\IO\Storage\Exception\ {
     DirectoryAlreadyExistsException, DirectoryNotFoundException, DirectoryNotEmptyException,
-    InvalidDirectoryDestinationException, InvalidObjectTypeException, ObjectNotFoundException
+    InvalidDirectoryDestinationException, InvalidObjectTypeException, MimeTypeException, ObjectNotFoundException
 };
 use FireHub\Runtime;
 use Throwable;
@@ -57,7 +60,7 @@ use Throwable;
  * @since 1.0.0
  */
 final class Memory implements Readable, Appendable, Copyable, Movable, Listable, DirectoryWritable,
-    DirectoryCopyable, DirectoryMovable, MetadataAware {
+    DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware {
 
     /**
      * ### Internal storage key prefix
@@ -1056,6 +1059,55 @@ final class Memory implements Readable, Appendable, Copyable, Movable, Listable,
             $object->size(),
             $object->lastModified()
         );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $media = $driver->mimeType(new Path('document.pdf'));
+     *
+     * $media?->value(); // application/pdf
+     * </code>
+     * @since 1.0.0
+     *
+     * @uses self::object() To retrieve the stored object.
+     * @uses \FireHub\Runtime\FileSystem\Info::buffer() To determine the MIME type from the stored object contents.
+     * @uses \FireHub\Foundation\Media\MediaType::parse() To create an Internet media type value object.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\MimeTypeException If MIME type detection or media type
+     * parsing fails.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If the specified path identifies a
+     * non-existent stored object.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return null|\FireHub\Foundation\Media\MediaType Detected Internet media
+     * type, or null if it cannot be determined.
+     */
+    public function mimeType (PathContract $path):?MediaType {
+
+        $object = $this->object($path);
+
+        try {
+
+            $mime_type = new Runtime\FileSystem\Info([Runtime\FileSystem\InfoFlag::MIME_TYPE])->buffer(
+                $object->contents()
+            );
+
+            return $mime_type !== ''
+                ? MediaType::parse($mime_type)
+                : null;
+
+        } catch (FireHubException $exception) {
+
+            throw new MimeTypeException(
+                previous: $exception
+            );
+
+        }
 
     }
 

@@ -15,7 +15,7 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\Path;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    Appendable, Copyable, Listable, Locatable, MetadataAware, Movable, Readable,
+    Appendable, Copyable, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable,
     DirectoryCopyable, DirectoryMovable, DirectoryWritable
 };
 use FireHub\Core\Boundary\IO\Stream\ {
@@ -34,8 +34,11 @@ use FireHub\Foundation\IO\Stream\ {
 use FireHub\Foundation\Temporal\ {
     DateTime, UnixTimestamp
 };
+use FireHub\Foundation\Media\MediaType;
 use FireHub\Core\Exception\FireHubException;
-use FireHub\Foundation\IO\Storage\Exception\MetadataException;
+use FireHub\Foundation\IO\Storage\Exception\ {
+    MetadataException, MimeTypeException
+};
 use FireHub\Runtime;
 
 /**
@@ -59,7 +62,7 @@ use FireHub\Runtime;
  * @since 1.0.0
  */
 final readonly class Local implements Readable, Appendable, Locatable, Copyable, Movable, Listable,
-    DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware {
+    DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware {
 
     /**
      * ### Storage path resolver
@@ -1132,6 +1135,56 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
                 context: [
                     'path' => $path->value()
                 ],
+                previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $media = $driver->mimeType(new Path('image.png'));
+     *
+     * $media?->value(); // image/png
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::locate() To locate the stored object.
+     * @uses \FireHub\Runtime\FileSystem\Info::file() To determine the MIME type of the stored object.
+     * @uses \FireHub\Foundation\Media\MediaType::parse() To create an Internet media type value object.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\MimeTypeException If the MIME type cannot be determined.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
+     * symbolic link.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If an intermediate path component
+     * is not a directory.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
+     * storage root directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
+     *
+     * @return null|\FireHub\Foundation\Media\MediaType Detected Internet media
+     * type, or null if it cannot be determined.
+     */
+    public function mimeType (Path $path):?MediaType {
+
+        $physical = $this->resolver->locate($path);
+
+        try {
+
+            $mime_type = new Runtime\FileSystem\Info([Runtime\FileSystem\InfoFlag::MIME_TYPE])->file($physical);
+
+            return $mime_type !== ''
+                ? MediaType::parse($mime_type)
+                : null;
+
+        } catch (FireHubException $exception) {
+
+            throw new MimeTypeException(
                 previous: $exception
             );
 
