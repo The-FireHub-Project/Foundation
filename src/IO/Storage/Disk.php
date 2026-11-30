@@ -14,7 +14,7 @@
 namespace FireHub\Foundation\IO\Storage;
 
 use FireHub\Core\Boundary\IO\Storage\ {
-    Driver\ChecksumAware, Driver\MimeTypeAware,
+    Driver\CapacityAware, Driver\ChecksumAware, Driver\MimeTypeAware,
     Disk as DiskContract, Driver, Metadata as MetadataContract, Path as PathContract
 };
 use FireHub\Core\Boundary\IO\Stream\Readable;
@@ -1118,6 +1118,68 @@ final readonly class Disk implements DiskContract {
     }
 
     /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::capacityAware() To get the capacity-aware driver.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\CapacityAware::capacity() To get the total storage capacity.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
+     * driver does not support capacity retrieval.
+     */
+    public function capacity ():?int {
+
+        return $this->capacityAware()->capacity();
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::capacityAware() To get the capacity-aware driver.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\CapacityAware::freeSpace() To get the available storage space.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
+     * driver does not support capacity retrieval.
+     */
+    public function freeSpace ():?int {
+
+        return $this->capacityAware()->freeSpace();
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::capacityAware() To get the capacity-aware driver.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\CapacityAware::usedSpace() To get the used storage space.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
+     * driver does not support capacity retrieval.
+     */
+    public function usedSpace ():?int {
+
+        return $this->capacityAware()->usedSpace();
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     */
+    public function isCapacityAware ():bool {
+
+        return $this->driver instanceof CapacityAware;
+
+    }
+
+    /**
      * ### Resolves a logical storage path
      * @since 1.0.0
      *
@@ -1388,6 +1450,26 @@ final readonly class Disk implements DiskContract {
         if (!$this->driver instanceof ChecksumAware)
             throw new UnsupportedOperationException(
                 'The storage driver does not support checksum retrieval.'
+            );
+
+        return $this->driver;
+
+    }
+
+    /**
+     * ### Gets the capacity-aware storage driver
+     * @since 1.0.0
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
+     * driver does not support capacity retrieval.
+     *
+     * @return \FireHub\Core\Boundary\IO\Storage\Driver\CapacityAware Capacity-aware storage driver.
+     */
+    private function capacityAware ():CapacityAware {
+
+        if (!$this->driver instanceof CapacityAware)
+            throw new UnsupportedOperationException(
+                'The storage driver does not support capacity retrieval.'
             );
 
         return $this->driver;

@@ -15,8 +15,8 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\Path as PathContract;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    Appendable, ChecksumAware, Copyable, Listable, MetadataAware, MimeTypeAware, Movable, Readable,
-    DirectoryCopyable, DirectoryMovable, DirectoryWritable
+    Appendable, CapacityAware, ChecksumAware, Copyable, DirectoryCopyable, DirectoryMovable, DirectoryWritable,
+    Listable, MetadataAware, MimeTypeAware, Movable, Readable
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
 use FireHub\Core\Meta\Enum\Hash\Algorithm;
@@ -61,7 +61,7 @@ use Throwable;
  * @since 1.0.0
  */
 final class Memory implements Readable, Appendable, Copyable, Movable, Listable, DirectoryWritable,
-    DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware {
+    DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware, CapacityAware {
 
     /**
      * ### Internal storage key prefix
@@ -1150,6 +1150,46 @@ final class Memory implements Readable, Appendable, Copyable, Movable, Listable,
             );
 
         }
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     */
+    public function capacity ():?int {
+
+        return null;
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     */
+    public function freeSpace ():?int {
+
+        return null;
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\StoredObject::size() To get the size of each stored object.
+     */
+    public function usedSpace ():int {
+
+        $size = 0;
+
+        foreach ($this->objects as $object)
+            $size += $object->size();
+
+        return $size;
 
     }
 

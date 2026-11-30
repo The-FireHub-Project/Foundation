@@ -15,14 +15,16 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\Path;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    Appendable, ChecksumAware, Copyable, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable,
-    DirectoryCopyable, DirectoryMovable, DirectoryWritable
+    Appendable, CapacityAware, ChecksumAware, Copyable, DirectoryCopyable, DirectoryMovable, DirectoryWritable,
+    Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable
 };
 use FireHub\Core\Boundary\IO\Stream\ {
     Readable as ReadableStream, Writable as WritableStream
 };
 use FireHub\Core\Meta\Enum\Hash\Algorithm;
-use FireHub\Core\Foundation\Constant\Environment\Php\PlatformInfo;
+use FireHub\Core\Foundation\Constant\ {
+    Environment\Php\PlatformInfo, Numeric\IntegerLimits
+};
 use FireHub\Foundation\IO\Storage\ {
     Permissions, Metadata
 };
@@ -39,8 +41,9 @@ use FireHub\Foundation\Media\MediaType;
 use FireHub\Foundation\Hash\Digest;
 use FireHub\Core\Exception\FireHubException;
 use FireHub\Foundation\IO\Storage\Exception\ {
-    ChecksumException, MetadataException, MimeTypeException
+    CapacityException, ChecksumException, MetadataException, MimeTypeException
 };
+use FireHub\Runtime\Exception\DiskSpaceException;
 use FireHub\Runtime;
 use Throwable;
 
@@ -65,7 +68,8 @@ use Throwable;
  * @since 1.0.0
  */
 final readonly class Local implements Readable, Appendable, Locatable, Copyable, Movable, Listable,
-    DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware {
+    DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware,
+    CapacityAware {
 
     /**
      * ### Storage path resolver
@@ -1244,6 +1248,90 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
     }
 
     /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::root() To get the storage root directory.
+     * @uses \FireHub\Runtime\FileSystem\Storage::totalSpace() To get the total filesystem capacity.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::normalizeSpace() To normalize the storage space measurement.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\CapacityException If the total storage capacity cannot be
+     * retrieved or represented as an integer.
+     */
+    public function capacity ():int {
+
+        try {
+
+            return $this->normalizeSpace(
+                Runtime\FileSystem\Storage::totalSpace($this->resolver->root())
+            );
+
+        } catch (DiskSpaceException $exception) {
+
+            throw new CapacityException(
+                context: [
+                    'root' => $this->resolver->root()
+                ],
+                previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::root() To get the storage root directory.
+     * @uses \FireHub\Runtime\FileSystem\Storage::freeSpace() To get the available filesystem space.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::normalizeSpace() To normalize the storage space measurement.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\CapacityException If the available storage space cannot be
+     * retrieved or represented as an integer.
+     */
+    public function freeSpace ():int {
+
+        try {
+
+            return $this->normalizeSpace(
+                Runtime\FileSystem\Storage::freeSpace($this->resolver->root())
+            );
+
+        } catch (DiskSpaceException $exception) {
+
+            throw new CapacityException(
+                context: [
+                    'root' => $this->resolver->root()
+                ],
+                previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::capacity() To get the total storage capacity.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::freeSpace() To get the available storage space.
+     * @uses \FireHub\Runtime\Math::max() To determine the maximum of two integers.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\CapacityException If the storage space measurements cannot be
+     * retrieved.
+     */
+    public function usedSpace ():int {
+
+        return Runtime\Math::max(0, $this->capacity() - $this->freeSpace());
+
+    }
+
+    /**
      * ### Determines whether two filesystem paths identify the same location
      *
      * Compares resolved filesystem paths.
@@ -1272,6 +1360,37 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
         return PlatformInfo::OS_FAMILY === 'Windows'
             ? Runtime\Str\SB\Compare::lexical($source, $destination, false) === 0
             : $source === $destination;
+
+    }
+
+    /**
+     * ### Normalizes a filesystem space measurement
+     *
+     * Converts a native filesystem space measurement into a non-negative integer representing bytes.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Runtime\Math::isFinite() To check if the measurement is finite.
+     * @uses \FireHub\Core\Foundation\Constant\Numeric\IntegerLimits::MAX To get the maximum integer value.
+     *
+     * @param float $space <p>
+     * Native filesystem space measurement in bytes.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\CapacityException If the measurement cannot be represented as
+     * a non-negative integer.
+     *
+     * @return non-negative-int Storage space in bytes.
+     */
+    private function normalizeSpace (float $space):int {
+
+        if ($space < 0 || $space >= (float)IntegerLimits::MAX || !Runtime\Math::isFinite($space))
+            throw new CapacityException(context:
+                [
+                    'root' => $this->resolver->root(),
+                    'space' => $space
+                ]);
+
+        return (int)$space;
 
     }
 
