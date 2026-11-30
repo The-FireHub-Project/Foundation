@@ -129,7 +129,7 @@ final readonly class Disk implements DiskContract {
      */
     public function isIdentityAware ():bool {
 
-        return $this->driver instanceof IdentityAware;
+        return Capabilities::supports($this->driver, IdentityAware::class);
 
     }
 
@@ -527,7 +527,7 @@ final readonly class Disk implements DiskContract {
         if ($this->sameObject($source, $destination))
             return;
 
-        if ($this->driver instanceof Driver\Copyable) {
+        if (Capabilities::supports($this->driver, Driver\Copyable::class)) {
 
             $this->driver->copy($source, $destination);
 
@@ -588,7 +588,7 @@ final readonly class Disk implements DiskContract {
         if ($this->sameObject($source, $destination))
             return;
 
-        if ($this->driver instanceof Driver\Movable) {
+        if (Capabilities::supports($this->driver, Driver\Movable::class)) {
 
             $this->driver->move($source, $destination);
 
@@ -643,12 +643,14 @@ final readonly class Disk implements DiskContract {
      * @since 1.0.0
      *
      * @uses \FireHub\Foundation\IO\Storage\Disk::isCopyable() To determine whether the disk supports fallback moving.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @return bool True if moving stored objects is supported.
      */
     public function isMovable ():bool {
 
-        return $this->driver instanceof Driver\Movable
+        return Capabilities::supports($this->driver, Driver\Movable::class)
             || $this->isCopyable();
 
     }
@@ -780,10 +782,12 @@ final readonly class Disk implements DiskContract {
      * </code>
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a capability.
      */
     public function isListable ():bool {
 
-        return $this->driver instanceof Driver\Listable;
+        return Capabilities::supports($this->driver, Driver\Listable::class);
 
     }
 
@@ -795,10 +799,12 @@ final readonly class Disk implements DiskContract {
      * </code>
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a capability.
      */
     public function isDirectoryAware ():bool {
 
-        return $this->driver instanceof Driver\DirectoryAware;
+        return Capabilities::supports($this->driver, Driver\DirectoryAware::class);
 
     }
 
@@ -810,10 +816,12 @@ final readonly class Disk implements DiskContract {
      * </code>
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a capability.
      */
     public function isDirectoryWritable ():bool {
 
-        return $this->driver instanceof Driver\DirectoryWritable;
+        return Capabilities::supports($this->driver, Driver\DirectoryWritable::class);
 
     }
 
@@ -825,10 +833,12 @@ final readonly class Disk implements DiskContract {
      * </code>
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a capability.
      */
     public function isDirectoryCopyable ():bool {
 
-        return $this->driver instanceof Driver\DirectoryCopyable;
+        return Capabilities::supports($this->driver, Driver\DirectoryCopyable::class);
 
     }
 
@@ -840,10 +850,12 @@ final readonly class Disk implements DiskContract {
      * </code>
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a capability.
      */
     public function isDirectoryMovable ():bool {
 
-        return $this->driver instanceof Driver\DirectoryMovable;
+        return Capabilities::supports($this->driver, Driver\DirectoryMovable::class);
 
     }
 
@@ -1034,11 +1046,14 @@ final readonly class Disk implements DiskContract {
      *
      * @since 1.0.0
      *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
+     *
      * @return bool True if metadata retrieval is supported.
      */
     public function isMetadataAware ():bool {
 
-        return $this->driver instanceof Driver\MetadataAware;
+        return Capabilities::supports($this->driver, Driver\MetadataAware::class);
 
     }
 
@@ -1176,10 +1191,13 @@ final readonly class Disk implements DiskContract {
      * </code>
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      */
     public function isMimeTypeAware ():bool {
 
-        return $this->driver instanceof MimeTypeAware;
+        return Capabilities::supports($this->driver, Driver\MimeTypeAware::class);
 
     }
 
@@ -1187,10 +1205,13 @@ final readonly class Disk implements DiskContract {
      * @inheritDoc
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      */
     public function isChecksumAware ():bool {
 
-        return $this->driver instanceof ChecksumAware;
+        return Capabilities::supports($this->driver, Driver\ChecksumAware::class);
 
     }
 
@@ -1271,10 +1292,13 @@ final readonly class Disk implements DiskContract {
      * @inheritDoc
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      */
     public function isCapacityAware ():bool {
 
-        return $this->driver instanceof CapacityAware;
+        return Capabilities::supports($this->driver, Driver\CapabilityAware::class);
 
     }
 
