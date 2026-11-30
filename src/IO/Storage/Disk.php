@@ -24,6 +24,7 @@ use FireHub\Core\Type\ {
 use FireHub\Core\Meta\Enum\ {
     Hash\Algorithm, IO\Storage\IdentityRelation
 };
+use FireHub\Foundation\IO\Storage\Internal\Capabilities;
 use FireHub\Foundation\IO\Storage\Exception\ {
     ObjectNotFoundException, UnsupportedOperationException
 };
@@ -62,10 +63,13 @@ final readonly class Disk implements DiskContract {
      * @inheritDoc
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      */
     public function isReadable ():bool {
 
-        return $this->driver instanceof Driver\Readable;
+        return Capabilities::supports($this->driver, Driver\Readable::class);
 
     }
 
@@ -73,10 +77,13 @@ final readonly class Disk implements DiskContract {
      * @inheritDoc
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      */
     public function isWritable ():bool {
 
-        return $this->driver instanceof Driver\Writable;
+        return Capabilities::supports($this->driver, Driver\Writable::class);
 
     }
 
@@ -84,10 +91,13 @@ final readonly class Disk implements DiskContract {
      * @inheritDoc
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      */
     public function isLocatable ():bool {
 
-        return $this->driver instanceof Driver\Locatable;
+        return Capabilities::supports($this->driver, Driver\Locatable::class);
 
     }
 
@@ -147,8 +157,8 @@ final readonly class Disk implements DiskContract {
 
         if (
             !$other instanceof self
-            || !$this->driver instanceof IdentityAware
-            || !$other->driver instanceof IdentityAware
+            || !Capabilities::supports($this->driver, IdentityAware::class)
+            || !Capabilities::supports($other->driver, IdentityAware::class)
         ) return IdentityRelation::UNKNOWN;
 
         $forward = $this->driver->compareIdentity(
@@ -467,10 +477,13 @@ final readonly class Disk implements DiskContract {
      * </code>
      *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      */
     public function isAppendable ():bool {
 
-        return $this->driver instanceof Driver\Appendable;
+        return Capabilities::supports($this->driver, Driver\Appendable::class);
 
     }
 
@@ -602,6 +615,8 @@ final readonly class Disk implements DiskContract {
      *
      * @since 1.0.0
      *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      * @uses \FireHub\Foundation\IO\Storage\Disk::isReadable() To determine whether the storage driver supports reading.
      * @uses \FireHub\Foundation\IO\Storage\Disk::isWritable() To determine whether the storage driver supports writing.
      *
@@ -609,7 +624,7 @@ final readonly class Disk implements DiskContract {
      */
     public function isCopyable ():bool {
 
-        return $this->driver instanceof Driver\Copyable
+        return Capabilities::supports($this->driver, Driver\Copyable::class)
             || ($this->isReadable() && $this->isWritable());
 
     }
@@ -1296,13 +1311,7 @@ final readonly class Disk implements DiskContract {
      */
     private function readable ():Driver\Readable {
 
-        return $this->driver instanceof Driver\Readable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'read'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\Readable::class);
 
     }
 
@@ -1317,13 +1326,7 @@ final readonly class Disk implements DiskContract {
      */
     private function writable ():Driver\Writable {
 
-        return $this->driver instanceof Driver\Writable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'write'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\Writable::class);
 
     }
 
@@ -1338,13 +1341,7 @@ final readonly class Disk implements DiskContract {
      */
     private function locatable ():Driver\Locatable {
 
-        return $this->driver instanceof Driver\Locatable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'locate'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\Locatable::class);
 
     }
 
@@ -1361,13 +1358,7 @@ final readonly class Disk implements DiskContract {
      */
     private function appendable ():Driver\Appendable {
 
-        return $this->driver instanceof Driver\Appendable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'append'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\Appendable::class);
 
     }
 
@@ -1377,6 +1368,9 @@ final readonly class Disk implements DiskContract {
      * Ensures that the configured storage driver supports listing stored objects and directories.
      * @since 1.0.0
      *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
+     *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the configured storage
      * driver is not listable.
      *
@@ -1384,19 +1378,16 @@ final readonly class Disk implements DiskContract {
      */
     private function listable ():Driver\Listable {
 
-        return $this->driver instanceof Driver\Listable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'list'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\Listable::class);
 
     }
 
     /**
      * ### Gets the identity-aware storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
      * driver does not support object identification.
@@ -1405,18 +1396,16 @@ final readonly class Disk implements DiskContract {
      */
     private function identityAware ():IdentityAware {
 
-        if (!$this->driver instanceof IdentityAware)
-            throw new UnsupportedOperationException(
-                'The storage driver does not support object identification.'
-            );
-
-        return $this->driver;
+        return Capabilities::resolve($this->driver, IdentityAware::class);
 
     }
 
     /**
      * ### Retrieves the directory-aware storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
      * support directory awareness.
@@ -1425,19 +1414,16 @@ final readonly class Disk implements DiskContract {
      */
     private function directoryAware ():Driver\DirectoryAware {
 
-        return $this->driver instanceof Driver\DirectoryAware
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'directoryExists'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\DirectoryAware::class);
 
     }
 
     /**
      * ### Retrieves the directory-writable storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
      * support directory modification.
@@ -1446,19 +1432,16 @@ final readonly class Disk implements DiskContract {
      */
     private function directoryWritable ():Driver\DirectoryWritable {
 
-        return $this->driver instanceof Driver\DirectoryWritable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'directoryModification'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\DirectoryWritable::class);
 
     }
 
     /**
      * ### Retrieves the directory-copyable storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
      * support directory copying.
@@ -1467,19 +1450,16 @@ final readonly class Disk implements DiskContract {
      */
     private function directoryCopyable ():Driver\DirectoryCopyable {
 
-        return $this->driver instanceof Driver\DirectoryCopyable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'copyDirectory'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\DirectoryCopyable::class);
 
     }
 
     /**
      * ### Retrieves the directory-movable storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
      * support directory moving.
@@ -1488,19 +1468,16 @@ final readonly class Disk implements DiskContract {
      */
     private function directoryMovable ():Driver\DirectoryMovable {
 
-        return $this->driver instanceof Driver\DirectoryMovable
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'moveDirectory'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\DirectoryMovable::class);
 
     }
 
     /**
      * ### Retrieves the metadata-aware storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
      * support metadata retrieval.
@@ -1509,19 +1486,16 @@ final readonly class Disk implements DiskContract {
      */
     private function metadataAware ():Driver\MetadataAware {
 
-        return $this->driver instanceof Driver\MetadataAware
-            ? $this->driver
-            : throw new UnsupportedOperationException(
-                context: [
-                    'operation' => 'metadata'
-                ]
-            );
+        return Capabilities::resolve($this->driver, Driver\MetadataAware::class);
 
     }
 
     /**
      * ### Returns the MIME type-aware storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
      * support MIME type detection.
@@ -1530,19 +1504,16 @@ final readonly class Disk implements DiskContract {
      */
     private function mimeTypeAware ():MimeTypeAware {
 
-        if (!$this->driver instanceof MimeTypeAware)
-            throw new UnsupportedOperationException(
-                'The storage driver does not support MIME type detection.'
-            );
-
-        return $this->driver;
+        return Capabilities::resolve($this->driver, MimeTypeAware::class);
 
     }
 
     /**
      * ### Gets the checksum-aware storage driver
-     *
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying
      * storage driver does not support checksum retrieval.
@@ -1551,18 +1522,16 @@ final readonly class Disk implements DiskContract {
      */
     private function checksumAware ():ChecksumAware {
 
-        if (!$this->driver instanceof ChecksumAware)
-            throw new UnsupportedOperationException(
-                'The storage driver does not support checksum retrieval.'
-            );
-
-        return $this->driver;
+        return Capabilities::resolve($this->driver, ChecksumAware::class);
 
     }
 
     /**
      * ### Gets the capacity-aware storage driver
      * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
+     * capability.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
      * driver does not support capacity retrieval.
@@ -1571,12 +1540,7 @@ final readonly class Disk implements DiskContract {
      */
     private function capacityAware ():CapacityAware {
 
-        if (!$this->driver instanceof CapacityAware)
-            throw new UnsupportedOperationException(
-                'The storage driver does not support capacity retrieval.'
-            );
-
-        return $this->driver;
+        return Capabilities::resolve($this->driver, CapacityAware::class);
 
     }
 
