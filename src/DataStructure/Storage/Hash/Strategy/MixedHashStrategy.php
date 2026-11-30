@@ -13,6 +13,7 @@
 
 namespace FireHub\Foundation\DataStructure\Storage\Hash\Strategy;
 
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Foundation\DataStructure\Storage\Hash\Strategy;
 use FireHub\Foundation\DataStructure\Storage\Hash\ValueEncoder;
 use FireHub\Runtime;
@@ -37,7 +38,7 @@ final readonly class MixedHashStrategy implements Strategy {
      * @since 1.0.0
      *
      * @uses \FireHub\Runtime\Hash::hash() To hash the specified value.
-     * @uses \FireHub\Runtime\Hash\Algorithm::XXH3 To use the XXH3 algorithm for hashing.
+     * @uses \FireHub\Core\Meta\Enum\Hash\Algorithm::XXH3 To use the XXH3 algorithm for hashing.
      * @uses \FireHub\Foundation\DataStructure\Storage\Hash\ValueEncoder::encode() To encode the specified value.
      *
      * @throws \FireHub\Foundation\DataStructure\Storage\Exception\InvalidHashValueTypeException If the specified
@@ -46,7 +47,7 @@ final readonly class MixedHashStrategy implements Strategy {
     public function hash (mixed $value):string {
 
         return Runtime\Hash::hash(
-            Runtime\Hash\Algorithm::XXH3,
+            Algorithm::XXH3,
             new ValueEncoder()->encode($value)
         );
 

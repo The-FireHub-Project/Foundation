@@ -16,7 +16,7 @@ namespace FireHub\Foundation\IO\Stream\Hash;
 use FireHub\Core\Boundary\IO\Stream\Writable;
 use FireHub\Foundation\Hash\Context;
 use FireHub\Foundation\IO\Stream\Exception\StreamException;
-use FireHub\Runtime\Hash\Algorithm;
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Runtime;
 
 /**
@@ -51,7 +51,7 @@ final class Writer implements Writable {
      * Underlying writable stream.
      * </p>
      *
-     * @param \FireHub\Runtime\Hash\Algorithm $algorithm [optional] <p>
+     * @param \FireHub\Core\Meta\Enum\Hash\Algorithm $algorithm [optional] <p>
      * Hashing algorithm.
      * </p>
      *
