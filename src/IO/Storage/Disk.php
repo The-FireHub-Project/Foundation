@@ -14,10 +14,13 @@
 namespace FireHub\Foundation\IO\Storage;
 
 use FireHub\Core\Boundary\IO\Storage\ {
+    Driver\MimeTypeAware,
     Disk as DiskContract, Driver, Metadata as MetadataContract, Path as PathContract
 };
 use FireHub\Core\Boundary\IO\Stream\Readable;
-use FireHub\Core\Type\Temporal\DateTime;
+use FireHub\Core\Type\ {
+    Media\MediaType, Temporal\DateTime
+};
 use FireHub\Foundation\IO\Storage\Exception\ {
     ObjectNotFoundException, UnsupportedOperationException
 };
@@ -1003,6 +1006,49 @@ final readonly class Disk implements DiskContract {
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $media = $disk->mimeType('document.pdf');
+     *
+     * $media?->value(); // application/pdf
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses self::mimeTypeAware() To retrieve the MIME type-aware driver.
+     * @uses self::path() To normalize the logical storage path.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\MimeTypeAware::mimeType() To determine the MIME type of the
+     * stored object.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
+     * support MIME type detection.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function mimeType (string|PathContract $path):?MediaType {
+
+        return $this->mimeTypeAware()->mimeType($this->path($path));
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $disk->isMimeTypeAware(); // true
+     * </code>
+     *
+     * @since 1.0.0
+     */
+    public function isMimeTypeAware ():bool {
+
+        return $this->driver instanceof MimeTypeAware;
+
+    }
+
+    /**
      * ### Retrieves the stored object last modification time
      *
      * Returns null if the underlying storage driver supports metadata retrieval but cannot provide the last
@@ -1270,6 +1316,26 @@ final readonly class Disk implements DiskContract {
                     'operation' => 'metadata'
                 ]
             );
+
+    }
+
+    /**
+     * ### Returns the MIME type-aware storage driver
+     * @since 1.0.0
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the storage driver does not
+     * support MIME type detection.
+     *
+     * @return \FireHub\Core\Boundary\IO\Storage\Driver\MimeTypeAware MIME type-aware storage driver.
+     */
+    private function mimeTypeAware ():MimeTypeAware {
+
+        if (!$this->driver instanceof MimeTypeAware)
+            throw new UnsupportedOperationException(
+                'The storage driver does not support MIME type detection.'
+            );
+
+        return $this->driver;
 
     }
 
