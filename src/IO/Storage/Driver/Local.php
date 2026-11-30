@@ -16,12 +16,14 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 use FireHub\Core\Boundary\IO\Storage\Path;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
     Appendable, CapacityAware, ChecksumAware, Copyable, DirectoryCopyable, DirectoryMovable, DirectoryWritable,
-    Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable
+    IdentityAware, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable
 };
 use FireHub\Core\Boundary\IO\Stream\ {
     Readable as ReadableStream, Writable as WritableStream
 };
-use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Core\Meta\Enum\ {
+    Hash\Algorithm, IO\Storage\IdentityRelation
+};
 use FireHub\Core\Foundation\Constant\ {
     Environment\Php\PlatformInfo, Numeric\IntegerLimits
 };
@@ -41,9 +43,11 @@ use FireHub\Foundation\Media\MediaType;
 use FireHub\Foundation\Hash\Digest;
 use FireHub\Core\Exception\FireHubException;
 use FireHub\Foundation\IO\Storage\Exception\ {
-    CapacityException, ChecksumException, MetadataException, MimeTypeException
+    CapacityException, ChecksumException, IdentityException, MetadataException, MimeTypeException
 };
-use FireHub\Runtime\Exception\DiskSpaceException;
+use FireHub\Runtime\Exception\ {
+    DiskSpaceException, PathResolutionException
+};
 use FireHub\Runtime;
 use Throwable;
 
@@ -67,7 +71,7 @@ use Throwable;
  *
  * @since 1.0.0
  */
-final readonly class Local implements Readable, Appendable, Locatable, Copyable, Movable, Listable,
+final readonly class Local implements Readable, Appendable, Locatable, Copyable, Movable, Listable, IdentityAware,
     DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware,
     CapacityAware {
 
@@ -449,6 +453,90 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
     public function locate (Path $path):string {
 
         return $this->resolver->locate($path);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $driver = new Local(__DIR__.'/storage');
+     *
+     * $identity = $driver->identity(
+     *     new \FireHub\Foundation\IO\Storage\Path('documents/report.pdf')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve the physical storage file
+     * path.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If the physical storage address cannot be
+     * resolved due to an operational failure.
+     * @throws \FireHub\Core\Exception\FireHubException If the storage path is invalid or cannot be safely resolved.
+     *
+     * @note Different identities do not necessarily guarantee that two filesystem addresses refer to distinct
+     * underlying objects.
+     */
+    public function identity (Path $path):string {
+
+        try {
+
+            return 'local:'.$this->resolver->resolveFile($path);
+
+        } catch (PathResolutionException $exception) {
+
+            throw new IdentityException(
+                previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $relation = $driver->compareIdentity(
+     *     new \FireHub\Foundation\IO\Storage\Path('example.txt'),
+     *     $other,
+     *     new \FireHub\Foundation\IO\Storage\Path('backup.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve physical storage file paths.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::compareLocations() To compare resolved filesystem locations.
+     *
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
+     * Logical path of the storage object addressed by this driver.
+     * </p>
+     * @param \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware $other <p>
+     * Identity-aware storage driver addressing the other storage object.
+     * </p>
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $other_path <p>
+     * Logical path of the storage object addressed by the other driver.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If the filesystem identity comparison fails
+     * operationally.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolve() To resolve the logical storage path.
+     * @uses \FireHub\Runtime\FileSystem\Metadata::clearCache() To invalidate cached filesystem metadata.
+     * @uses \FireHub\Runtime\FileSystem\File::exist() To determine whether the filesystem object exists.
+     * @uses \FireHub\Runtime\FileSystem\File::isFile() To validate the filesystem object type.
+     */
+    public function compareIdentity (Path $path, IdentityAware $other, Path $other_path):IdentityRelation {
+
+        if (!$other instanceof self)
+            return IdentityRelation::UNKNOWN;
+
+        $source = $this->resolver->resolveFile($path);
+        $destination = $other->resolver->resolveFile($other_path);
+
+        return $this->compareLocations($source, $destination);
 
     }
 
@@ -1327,6 +1415,7 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      */
     public function usedSpace ():int {
 
+        /** @var non-negative-int */
         return Runtime\Math::max(0, $this->capacity() - $this->freeSpace());
 
     }
@@ -1391,6 +1480,72 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
                 ]);
 
         return (int)$space;
+
+    }
+
+    /**
+     * ### Compares resolved filesystem locations
+     *
+     * Determines whether two resolved filesystem addresses identify the same or distinct storage locations.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Runtime\FileSystem\Metadata::clearCache() To invalidate cached filesystem metadata.
+     * @uses \FireHub\Runtime\FileSystem\File::exist() To determine whether a filesystem object exists.
+     * @uses \FireHub\Runtime\FileSystem\Metadata::statistics() To retrieve filesystem object statistics.
+     *
+     * @param non-empty-string $source <p>
+     * Resolved source filesystem path.
+     * </p>
+     * @param non-empty-string $destination <p>
+     * Resolved destination filesystem path.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If filesystem metadata cannot be retrieved.
+     *
+     * @return \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation Relationship between the filesystem locations.
+     */
+    private function compareLocations (string $source, string $destination):IdentityRelation {
+
+        if ($source === $destination)
+            return IdentityRelation::SAME;
+
+        Runtime\FileSystem\Metadata::clearCache(true, $source);
+        Runtime\FileSystem\Metadata::clearCache(true, $destination);
+
+        $source_exists = Runtime\FileSystem\File::exist($source);
+        $destination_exists = Runtime\FileSystem\File::exist($destination);
+
+        if ($source_exists !== $destination_exists)
+            return IdentityRelation::DISTINCT;
+
+        if (!$source_exists)
+            return IdentityRelation::UNKNOWN;
+
+        if (PlatformInfo::OS_FAMILY === 'Windows')
+            return IdentityRelation::UNKNOWN;
+
+        try {
+
+            $source_statistics = Runtime\FileSystem\Metadata::statistics($source);
+            $destination_statistics = Runtime\FileSystem\Metadata::statistics($destination);
+
+            if (
+                $source_statistics['ino'] === 0
+                || $destination_statistics['ino'] === 0
+            ) return IdentityRelation::UNKNOWN;
+
+            return (
+                $source_statistics['dev'] !== $destination_statistics['dev']
+                || $source_statistics['ino'] !== $destination_statistics['ino']
+            ) ? IdentityRelation::DISTINCT : IdentityRelation::UNKNOWN;
+
+        } catch (FireHubException $exception) {
+
+            throw new IdentityException(
+                previous: $exception
+            );
+
+        }
 
     }
 

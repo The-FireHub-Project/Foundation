@@ -14,9 +14,10 @@
 namespace FireHub\Foundation\IO;
 
 use FireHub\Core\Boundary\IO\ {
-    Storage\Disk as DiskContract, Storage as StorageContract
+    Storage\Disk as DiskContract, Storage\Path as PathContract, Storage as StorageContract
 };
 use FireHub\Foundation\IO\Storage\Name;
+use FireHub\Foundation\IO\Storage\Internal\Transfer;
 use FireHub\Foundation\IO\Storage\Exception\ {
     DefaultDiskNotConfiguredException, DiskAlreadyExistsException, DiskNotFoundException, StorageFrozenException
 };
@@ -176,7 +177,8 @@ final class Storage implements StorageContract {
      * Registered storage disk name or null to retrieve the default disk.
      * </p>
      *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\DefaultDiskNotConfiguredException If no default disk is configured.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\DefaultDiskNotConfiguredException If no default disk is
+     * configured.
      * @throws \FireHub\Foundation\IO\Storage\Exception\DiskNotFoundException If the requested disk is not registered.
      *
      * @return \FireHub\Core\Boundary\IO\Storage\Disk Requested storage disk.
@@ -210,6 +212,70 @@ final class Storage implements StorageContract {
     public function has (string $name):bool {
 
         return isset($this->disks[$name]);
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage::disk() To retrieve the source and destination storage disks.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Transfer::copy() To copy the storage object between the resolved
+     * storage disks.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\DefaultDiskNotConfiguredException If no default disk is
+     * configured.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\DiskNotFoundException If the requested disk is not registered.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the source object does not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the required storage
+     * operations are unsupported.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsafeTransferException If the storage locations cannot be
+     * reliably distinguished.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\TransferException If the cross-disk transfer fails.
+     * @throws \FireHub\Core\Exception\FireHubException If a storage operation fails.
+     */
+    public function copy (string $source_disk, string|PathContract $source, string $destination_disk, string|PathContract $destination):void {
+
+        Transfer::copy(
+            $this->disk($source_disk),
+            $source,
+            $this->disk($destination_disk),
+            $destination
+        );
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage::disk() To retrieve the source and destination storage disks.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Transfer::move() To move the storage object between the resolved
+     * storage disks.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\DefaultDiskNotConfiguredException If no default disk is
+     * configured.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\DiskNotFoundException If the requested disk is not registered.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the source object does not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the required storage
+     * operations are unsupported.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsafeTransferException If the storage locations cannot be
+     * reliably distinguished.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\TransferException If the cross-disk transfer fails.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\PartialMoveException If source removal fails after a
+     * successful transfer.
+     * @throws \FireHub\Core\Exception\FireHubException If a storage operation fails.
+     */
+    public function move (string $source_disk, string|PathContract $source, string $destination_disk, string|PathContract $destination):void {
+
+        Transfer::move(
+            $this->disk($source_disk),
+            $source,
+            $this->disk($destination_disk),
+            $destination
+        );
 
     }
 

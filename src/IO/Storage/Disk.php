@@ -14,14 +14,16 @@
 namespace FireHub\Foundation\IO\Storage;
 
 use FireHub\Core\Boundary\IO\Storage\ {
-    Driver\CapacityAware, Driver\ChecksumAware, Driver\MimeTypeAware,
+    Driver\CapacityAware, Driver\ChecksumAware, Driver\IdentityAware, Driver\MimeTypeAware,
     Disk as DiskContract, Driver, Metadata as MetadataContract, Path as PathContract
 };
 use FireHub\Core\Boundary\IO\Stream\Readable;
 use FireHub\Core\Type\ {
     Hash\Digest, Media\MediaType, Temporal\DateTime
 };
-use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Core\Meta\Enum\ {
+    Hash\Algorithm, IO\Storage\IdentityRelation
+};
 use FireHub\Foundation\IO\Storage\Exception\ {
     ObjectNotFoundException, UnsupportedOperationException
 };
@@ -86,6 +88,88 @@ final readonly class Disk implements DiskContract {
     public function isLocatable ():bool {
 
         return $this->driver instanceof Driver\Locatable;
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::identityAware() To get the identity-aware driver.
+     * @uses \FireHub\Foundation\IO\Storage\Disk::path() To normalize the logical path.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware::identity() To get the storage object identity.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying
+     * storage driver does not support object identification.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function identity (string|PathContract $path):?string {
+
+        return $this->identityAware()->identity($this->path($path));
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     */
+    public function isIdentityAware ():bool {
+
+        return $this->driver instanceof IdentityAware;
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::path() To normalize logical storage paths.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware::compareIdentity() To compare the identities of
+     * addressed storage objects.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::UNKNOWN To represent an undetermined or conflicting
+     * identity relationship.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @note Identity comparisons are performed in both directions to detect conflicting driver results.
+     */
+    public function compareIdentity (string|PathContract $path, DiskContract $other, string|PathContract $other_path):IdentityRelation {
+
+        $path = $this->path($path);
+        $other_path = $this->path($other_path);
+
+        if (
+            !$other instanceof self
+            || !$this->driver instanceof IdentityAware
+            || !$other->driver instanceof IdentityAware
+        ) return IdentityRelation::UNKNOWN;
+
+        $forward = $this->driver->compareIdentity(
+            $path,
+            $other->driver,
+            $other_path
+        );
+
+        $reverse = $other->driver->compareIdentity(
+            $other_path,
+            $this->driver,
+            $path
+        );
+
+        if ($forward === $reverse) return $forward;
+
+        if ($forward === IdentityRelation::UNKNOWN) return $reverse;
+
+        if ($reverse === IdentityRelation::UNKNOWN) return $forward;
+
+        return IdentityRelation::UNKNOWN;
 
     }
 
@@ -1307,6 +1391,26 @@ final readonly class Disk implements DiskContract {
                     'operation' => 'list'
                 ]
             );
+
+    }
+
+    /**
+     * ### Gets the identity-aware storage driver
+     * @since 1.0.0
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
+     * driver does not support object identification.
+     *
+     * @return \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware Identity-aware storage driver.
+     */
+    private function identityAware ():IdentityAware {
+
+        if (!$this->driver instanceof IdentityAware)
+            throw new UnsupportedOperationException(
+                'The storage driver does not support object identification.'
+            );
+
+        return $this->driver;
 
     }
 

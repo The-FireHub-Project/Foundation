@@ -16,10 +16,12 @@ namespace FireHub\Foundation\IO\Storage\Driver;
 use FireHub\Core\Boundary\IO\Storage\Path as PathContract;
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
     Appendable, CapacityAware, ChecksumAware, Copyable, DirectoryCopyable, DirectoryMovable, DirectoryWritable,
-    Listable, MetadataAware, MimeTypeAware, Movable, Readable
+    IdentityAware, Listable, MetadataAware, MimeTypeAware, Movable, Readable
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
-use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Core\Meta\Enum\ {
+    Hash\Algorithm, IO\Storage\IdentityRelation
+};
 use FireHub\Foundation\IO\Storage\ {
     Path, Metadata
 };
@@ -60,7 +62,7 @@ use Throwable;
  *
  * @since 1.0.0
  */
-final class Memory implements Readable, Appendable, Copyable, Movable, Listable, DirectoryWritable,
+final class Memory implements Readable, Appendable, Copyable, Movable, Listable, IdentityAware, DirectoryWritable,
     DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware, CapacityAware {
 
     /**
@@ -516,6 +518,91 @@ final class Memory implements Readable, Appendable, Copyable, Movable, Listable,
         $path = $this->validateWritableObjectPath($path);
 
         $this->append($path, $this->streamContents($stream));
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $driver = new Memory();
+     *
+     * $identity = $driver->identity(
+     *     new \FireHub\Foundation\IO\Storage\Path('documents/report.pdf')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Memory::normalizePath() To normalize the logical storage path.
+     * @uses \FireHub\Runtime\ObjectModel\Identity::id() To retrieve the current PHP execution identifier.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException
+     * If the logical storage path is invalid.
+     *
+     * @note The identity is valid only within the current PHP execution and during the lifetime of the storage
+     * driver instance.
+     */
+    public function identity (PathContract $path):string {
+
+        $path = $this->normalizePath($path);
+
+        return 'memory:'.Runtime\ObjectModel\Identity::id($this).':'.$path->value();
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $relation = $driver->compareIdentity(
+     *     new \FireHub\Foundation\IO\Storage\Path('example.txt'),
+     *     $other,
+     *     new \FireHub\Foundation\IO\Storage\Path('backup.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Memory::normalizePath() To normalize logical storage paths.
+     *
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
+     * Logical path of the storage object addressed by this driver.
+     * </p>
+     * @param \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware $other <p>
+     * Identity-aware storage driver addressing the other storage object.
+     * </p>
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $other_path <p>
+     * Logical path of the storage object addressed by the other driver.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If a logical storage path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function compareIdentity (PathContract $path, IdentityAware $other, PathContract $other_path):IdentityRelation {
+
+        $path = $this->normalizePath($path);
+
+        if ($other instanceof Local)
+            return IdentityRelation::DISTINCT;
+
+        if (!$other instanceof self)
+            return IdentityRelation::UNKNOWN;
+
+        $other_path = $other->normalizePath($other_path);
+
+        if ($this !== $other)
+            return IdentityRelation::DISTINCT;
+
+        return $path->value() === $other_path->value()
+            ? IdentityRelation::SAME
+            : IdentityRelation::DISTINCT;
 
     }
 
