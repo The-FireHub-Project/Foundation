@@ -18,7 +18,7 @@ use FireHub\Core\Boundary\IO\Storage\ {
 };
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
     Appendable, CapacityAware, ChecksumAware, Copyable, DirectoryCopyable, DirectoryMovable, DirectoryWritable,
-    IdentityAware, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable, TransferAware
+    IdentityAware, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable, TransferAware, StreamUrlAware
 };
 use FireHub\Core\Boundary\IO\Stream\ {
     Readable as ReadableStream, Writable as WritableStream
@@ -74,7 +74,7 @@ use Throwable;
  */
 final readonly class Local implements Readable, Appendable, Locatable, Copyable, Movable, Listable, IdentityAware,
     DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware,
-    CapacityAware, TransferAware {
+    CapacityAware, TransferAware, StreamUrlAware {
 
     /**
      * ### Storage path resolver
@@ -1542,6 +1542,34 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
             $physical_source,
             $this->resolver->resolveFile($destination)
         );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $url = $driver->streamUrl(
+     *     new \FireHub\Foundation\IO\Storage\Path('templates/home.php')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::locate() To locate the existing storage object.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
+     * symbolic link.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If an intermediate path component
+     * is not a directory.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
+     * storage root directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
+     */
+    public function streamUrl (Path $path):string {
+
+        return $this->resolver->locate($path);
 
     }
 

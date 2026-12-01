@@ -17,7 +17,7 @@ use FireHub\Core\Boundary\IO\Storage\ {
     Disk as DiskContract, Driver, Metadata as MetadataContract, Path as PathContract
 };
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    CapacityAware, ChecksumAware, Copyable, IdentityAware, MimeTypeAware, Movable, TransferAware
+    CapacityAware, ChecksumAware, Copyable, IdentityAware, MimeTypeAware, Movable, StreamUrlAware, TransferAware
 };
 use FireHub\Core\Boundary\IO\Stream\Readable;
 use FireHub\Core\Type\ {
@@ -28,9 +28,6 @@ use FireHub\Core\Meta\Enum\ {
 };
 use FireHub\Foundation\IO\Storage\Internal\ {
     Capabilities, StorageDecorator, Transfer
-};
-use FireHub\Foundation\IO\Storage\Exception\ {
-    ObjectNotFoundException, UnsupportedOperationException
 };
 
 /**
@@ -1345,6 +1342,52 @@ final readonly class Disk implements DiskContract {
     public function isTransferAware ():bool {
 
         return Capabilities::supports($this->driver, TransferAware::class);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $url = $disk->streamUrl('templates/home.php');
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::path() To normalize the logical storage path.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::resolve() To resolve the stream URL capability.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\StreamUrlAware::streamUrl() To retrieve the stream URL.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the requested capability is
+     * not supported.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function streamUrl (string|PathContract $path):string {
+
+        return Capabilities::resolve(
+            $this->driver,
+            StreamUrlAware::class
+        )->streamUrl(
+            $this->path($path)
+        );
+
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To determine capability availability.
+     */
+    public function isStreamUrlAware ():bool {
+
+        return Capabilities::supports(
+            $this->driver,
+            StreamUrlAware::class
+        );
 
     }
 

@@ -17,7 +17,8 @@ use FireHub\Core\Boundary\IO\Storage\ {
     Driver, Metadata as MetadataContract, Path
 };
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    ChecksumAware, DirectoryAware, IdentityAware, Listable, MetadataAware, MimeTypeAware, Readable, TransferAware
+    ChecksumAware, DirectoryAware, IdentityAware, Listable, MetadataAware, MimeTypeAware, Readable, TransferAware,
+    StreamUrlAware
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
 use FireHub\Core\Type\ {
@@ -66,7 +67,7 @@ use Phar as InternalPhar, Throwable;
  * @since 1.0.0
  */
 final readonly class Phar implements Readable, Listable, IdentityAware, DirectoryAware, MetadataAware, MimeTypeAware,
-    ChecksumAware, TransferAware {
+    ChecksumAware, TransferAware, StreamUrlAware {
 
     /**
      * ### Absolute archive path
@@ -616,6 +617,31 @@ final readonly class Phar implements Readable, Listable, IdentityAware, Director
             default => TransferSafety::UNKNOWN
 
         };
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $url = $driver->streamUrl(
+     *     new \FireHub\Foundation\IO\Storage\Path('templates/home.php')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::locateEntry() To locate the existing archive entry.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the requested archive file does
+     * not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function streamUrl (Path $path):string {
+
+        return $this->locateEntry($path);
 
     }
 
