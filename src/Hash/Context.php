@@ -13,8 +13,8 @@
 
 namespace FireHub\Foundation\Hash;
 
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Runtime;
-use FireHub\Runtime\Hash\Algorithm;
 use HashContext;
 
 /**
@@ -47,7 +47,7 @@ final class Context {
      *
      * @uses \FireHub\Runtime\Hash::initialize() To initialize the hashing context.
      *
-     * @param \FireHub\Runtime\Hash\Algorithm $algorithm [optional] <p>
+     * @param \FireHub\Core\Meta\Enum\Hash\Algorithm $algorithm [optional] <p>
      * Hashing algorithm.
      * </p>
      *
@@ -88,22 +88,39 @@ final class Context {
     }
 
     /**
-     * ### Gets the current hash digest
+     * ### Returns the current hash digest
+     *
+     * Returns an immutable digest representing all bytes processed by the hashing context.
+     *
+     * Retrieving the digest does not finalize or modify the underlying hashing context, allowing additional data to
+     * be processed afterward.
+     *
+     * <code>
+     * $context = new Context(Algorithm::SHA256);
+     * $context->update('FireHub');
+     *
+     * $digest = $context->digest();
+     *
+     * $digest->algorithm(); // Algorithm::SHA256
+     * $digest->value(); // Hexadecimal representation
+     * $digest->binary(); // Binary representation
+     * </code>
+     *
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\Hash::digest() To get the hash digest.
+     * @uses \FireHub\Runtime\Hash::digest() To retrieve the current hash digest.
      *
-     * @param bool $binary [optional] <p>
-     * Whether to return the raw binary digest.
-     * </p>
+     * @throws \FireHub\Foundation\Hash\Exception\InvalidDigestException If the digest is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
-     * @return non-empty-string Hash digest.
+     * @return \FireHub\Foundation\Hash\Digest Current hash digest.
      */
-    public function digest (bool $binary = false):string {
+    public function digest ():Digest {
 
-        return Runtime\Hash::digest(
-            $this->context,
-            $binary
+        return new Digest(
+            $this->algorithm,
+            Runtime\Hash::digest($this->context)
         );
 
     }
@@ -124,7 +141,7 @@ final class Context {
      * ### Gets the hashing algorithm
      * @since 1.0.0
      *
-     * @return \FireHub\Runtime\Hash\Algorithm Hashing algorithm.
+     * @return \FireHub\Core\Meta\Enum\Hash\Algorithm Hashing algorithm.
      */
     public function algorithm ():Algorithm {
 

@@ -13,6 +13,7 @@
 
 namespace FireHub\Foundation\DataStructure\Storage\Hash\Strategy;
 
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Foundation\DataStructure\Storage\Hash\ {
     Strategy, ValueEncoder
 };
@@ -39,7 +40,7 @@ final readonly class FloatHashStrategy implements Strategy {
      * @since 1.0.0
      *
      * @uses \FireHub\Runtime\Hash::hash() To hash the specified value.
-     * @uses \FireHub\Runtime\Hash\Algorithm::XXH3 To use the XXH3 algorithm for hashing.
+     * @uses \FireHub\Core\Meta\Enum\Hash\Algorithm::XXH3 To use the XXH3 algorithm for hashing.
      * @uses \FireHub\Foundation\DataStructure\Storage\Hash\ValueEncoder::encode() To encode the specified value.
      * @uses \FireHub\Runtime\DataIs::float() To check if the specified value is a float.
      * @uses \FireHub\Runtime\Data::getDebugType() To get the debug type of the specified value.
@@ -58,7 +59,7 @@ final readonly class FloatHashStrategy implements Strategy {
             );
 
         return Runtime\Hash::hash(
-            Runtime\Hash\Algorithm::XXH3,
+            Algorithm::XXH3,
             new ValueEncoder()->encode($value)
         );
 

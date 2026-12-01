@@ -14,9 +14,11 @@
 namespace FireHub\Foundation\IO\Stream\Hash;
 
 use FireHub\Core\Boundary\IO\Stream\Readable;
-use FireHub\Foundation\Hash\Context;
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Foundation\Hash\ {
+    Context, Digest
+};
 use FireHub\Foundation\IO\Stream\Exception\StreamException;
-use FireHub\Runtime\Hash\Algorithm;
 use FireHub\Runtime;
 
 /**
@@ -51,7 +53,7 @@ final class Reader implements Readable {
      * Underlying readable stream.
      * </p>
      *
-     * @param \FireHub\Runtime\Hash\Algorithm $algorithm [optional] <p>
+     * @param \FireHub\Core\Meta\Enum\Hash\Algorithm $algorithm [optional] <p>
      * Hashing algorithm.
      * </p>
      *
@@ -204,19 +206,32 @@ final class Reader implements Readable {
 
     /**
      * ### Gets the current hash digest
+     *
+     * Returns an immutable digest representing all bytes successfully read from the underlying stream.
+     *
+     * Retrieving the digest does not finalize the hashing context or modify the underlying stream.
+     *
+     * <code>
+     * $digest = $reader->digest();
+     *
+     * $digest->algorithm();
+     * $digest->value();
+     * $digest->binary();
+     * </code>
+     *
      * @since 1.0.0
      *
      * @uses \FireHub\Foundation\Hash\Context::digest() To get the current hash digest.
      *
-     * @param bool $binary [optional] <p>
-     * Whether to return raw binary data.
-     * </p>
+     * @throws \FireHub\Foundation\Hash\Exception\InvalidDigestException If the digest is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      *
-     * @return non-empty-string Hash digest.
+     * @return \FireHub\Foundation\Hash\Digest Current hash digest.
      */
-    public function digest (bool $binary = false):string {
+    public function digest ():Digest {
 
-        return $this->context->digest($binary);
+        return $this->context->digest();
 
     }
 

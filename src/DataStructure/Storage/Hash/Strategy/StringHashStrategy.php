@@ -13,9 +13,8 @@
 
 namespace FireHub\Foundation\DataStructure\Storage\Hash\Strategy;
 
-use FireHub\Foundation\DataStructure\Storage\Hash\ {
-    Strategy, ValueEncoder
-};
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Foundation\DataStructure\Storage\Hash\Strategy;
 use FireHub\Foundation\DataStructure\Storage\Exception\InvalidHashValueTypeException;
 use FireHub\Runtime;
 
@@ -41,7 +40,7 @@ final readonly class StringHashStrategy implements Strategy {
      * @uses \FireHub\Runtime\DataIs::string() To check if the specified value is a string.
      * @uses \FireHub\Runtime\Data::getDebugType() To get the debug type of the specified value.
      * @uses \FireHub\Runtime\Hash::hash() To hash the specified value.
-     * @uses \FireHub\Runtime\Hash\Algorithm::XXH3 To use the XXH3 algorithm for hashing.
+     * @uses \FireHub\Core\Meta\Enum\Hash\Algorithm::XXH3 To use the XXH3 algorithm for hashing.
      *
      * @throws \FireHub\Foundation\DataStructure\Storage\Exception\InvalidHashValueTypeException If the specified
      * value is not a string.
@@ -57,7 +56,7 @@ final readonly class StringHashStrategy implements Strategy {
             );
 
         return Runtime\Hash::hash(
-            Runtime\Hash\Algorithm::XXH3,
+            Algorithm::XXH3,
             $value
         );
 
