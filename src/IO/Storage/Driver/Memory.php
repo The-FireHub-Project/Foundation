@@ -13,14 +13,16 @@
 
 namespace FireHub\Foundation\IO\Storage\Driver;
 
-use FireHub\Core\Boundary\IO\Storage\Path as PathContract;
+use FireHub\Core\Boundary\IO\Storage\ {
+    Driver, Path as PathContract
+};
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
     Appendable, CapacityAware, ChecksumAware, Copyable, DirectoryCopyable, DirectoryMovable, DirectoryWritable,
-    IdentityAware, Listable, MetadataAware, MimeTypeAware, Movable, Readable
+    IdentityAware, Listable, MetadataAware, MimeTypeAware, Movable, Readable, TransferAware
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
 use FireHub\Core\Meta\Enum\ {
-    Hash\Algorithm, IO\Storage\IdentityRelation
+    Hash\Algorithm, IO\Storage\IdentityRelation, IO\Storage\TransferSafety
 };
 use FireHub\Foundation\IO\Storage\ {
     Path, Metadata
@@ -63,7 +65,7 @@ use Throwable;
  * @since 1.0.0
  */
 final class Memory implements Readable, Appendable, Copyable, Movable, Listable, IdentityAware, DirectoryWritable,
-    DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware, CapacityAware {
+    DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware, CapacityAware, TransferAware {
 
     /**
      * ### Internal storage key prefix
@@ -1277,6 +1279,49 @@ final class Memory implements Readable, Appendable, Copyable, Movable, Listable,
             $size += $object->size();
 
         return $size;
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $safety = $driver->transferSafety(
+     *     new StoragePath('example.txt'),
+     *     $destination_driver,
+     *     new StoragePath('backup.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Memory::normalizePath() To normalize logical storage paths.
+     * @uses \FireHub\Foundation\IO\Storage\Path::value() To compare logical storage paths.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::SAFE To represent a safe transfer.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::UNSAFE To represent a conflicting transfer.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::UNKNOWN To represent undetermined transfer safety.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function transferSafety (PathContract $source, Driver $destination_driver, PathContract $destination):TransferSafety {
+
+        $source = $this->normalizePath($source);
+        $destination = $this->normalizePath($destination);
+
+        if ($destination_driver instanceof Local)
+            return TransferSafety::SAFE;
+
+        if (!$destination_driver instanceof self)
+            return TransferSafety::UNKNOWN;
+
+        if ($this !== $destination_driver)
+            return TransferSafety::SAFE;
+
+        return $source->value() === $destination->value()
+            ? TransferSafety::UNSAFE
+            : TransferSafety::SAFE;
 
     }
 

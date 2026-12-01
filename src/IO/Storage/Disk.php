@@ -14,7 +14,7 @@
 namespace FireHub\Foundation\IO\Storage;
 
 use FireHub\Core\Boundary\IO\Storage\ {
-    Driver\CapacityAware, Driver\ChecksumAware, Driver\IdentityAware, Driver\MimeTypeAware,
+    Driver\CapacityAware, Driver\ChecksumAware, Driver\IdentityAware, Driver\MimeTypeAware, Driver\TransferAware,
     Disk as DiskContract, Driver, Metadata as MetadataContract, Path as PathContract
 };
 use FireHub\Core\Boundary\IO\Stream\Readable;
@@ -22,7 +22,7 @@ use FireHub\Core\Type\ {
     Hash\Digest, Media\MediaType, Temporal\DateTime
 };
 use FireHub\Core\Meta\Enum\ {
-    Hash\Algorithm, IO\Storage\IdentityRelation
+    Hash\Algorithm, IO\Storage\IdentityRelation, IO\Storage\TransferSafety
 };
 use FireHub\Foundation\IO\Storage\Internal\Capabilities;
 use FireHub\Foundation\IO\Storage\Exception\ {
@@ -1300,6 +1300,77 @@ final readonly class Disk implements DiskContract {
     public function isCapacityAware ():bool {
 
         return Capabilities::supports($this->driver, Driver\CapabilityAware::class);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $safety = $source_disk->transferSafety(
+     *     'resources/config.json',
+     *     $destination_disk,
+     *     'config.json'
+     * );
+     *
+     * if ($safety === TransferSafety::SAFE) {
+     *
+     *     // Perform the transfer.
+     *
+     * }
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Disk::isTransferAware() To determine whether transfer safety assessments
+     * are supported.
+     * @uses \FireHub\Foundation\IO\Storage\Disk::path() To normalize logical storage paths.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::resolve() To resolve the transfer-aware driver.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\TransferAware::transferSafety() To assess transfer safety.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::UNKNOWN To represent undetermined transfer safety.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function transferSafety (string|PathContract $source, DiskContract $destination_disk, string|PathContract $destination):TransferSafety {
+
+        $source = $this->path($source);
+        $destination = $this->path($destination);
+
+        if (!$destination_disk instanceof self || !$this->isTransferAware())
+            return TransferSafety::UNKNOWN;
+
+        return Capabilities::resolve(
+            $this->driver,
+            TransferAware::class
+        )->transferSafety(
+            $source,
+            $destination_disk->driver,
+            $destination
+        );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * if ($disk->isTransferAware()) {
+     *
+     *     // Assess storage transfer safety.
+     *
+     * }
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To determine whether the underlying
+     * storage driver supports transfer safety assessments.
+     */
+    public function isTransferAware ():bool {
+
+        return Capabilities::supports($this->driver, TransferAware::class);
 
     }
 

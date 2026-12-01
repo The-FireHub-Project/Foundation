@@ -14,8 +14,10 @@
 namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\ {
-    Driver\ChecksumAware, Driver\DirectoryAware, Driver\IdentityAware, Driver\Listable, Driver\MetadataAware,
-    Driver\MimeTypeAware, Driver\Readable, Metadata as MetadataContract, Path
+    Driver, Metadata as MetadataContract, Path
+};
+use FireHub\Core\Boundary\IO\Storage\Driver\ {
+    ChecksumAware, DirectoryAware, IdentityAware, Listable, MetadataAware, MimeTypeAware, Readable, TransferAware
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
 use FireHub\Core\Type\ {
@@ -23,7 +25,7 @@ use FireHub\Core\Type\ {
     Media\MediaType as MediaTypeContract
 };
 use FireHub\Core\Meta\Enum\ {
-    Hash\Algorithm, IO\Storage\IdentityRelation
+    Hash\Algorithm, IO\Storage\IdentityRelation, IO\Storage\TransferSafety
 };
 use FireHub\Foundation\IO\Stream\Phar as PharStream;
 use FireHub\Foundation\IO\Storage\ {
@@ -64,7 +66,7 @@ use Phar as InternalPhar, Throwable;
  * @since 1.0.0
  */
 final readonly class Phar implements Readable, Listable, IdentityAware, DirectoryAware, MetadataAware, MimeTypeAware,
-    ChecksumAware{
+    ChecksumAware, TransferAware {
 
     /**
      * ### Absolute archive path
@@ -332,43 +334,6 @@ final readonly class Phar implements Readable, Listable, IdentityAware, Director
     }
 
     /**
-     * ### Compares the containing archive with a physical storage location
-     *
-     * Determines the identity relationship between the containing PHAR archive and a resolved physical filesystem
-     * location.
-     *
-     * <code>
-     * $relation = $driver->compareArchiveIdentity(
-     *     '/var/storage/core.phar'
-     * );
-     * </code>
-     *
-     * @since 1.0.0
-     *
-     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::compare() To compare physical filesystem locations.
-     *
-     * @param non-empty-string $physical <p>
-     * Resolved physical filesystem path.
-     * </p>
-     *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If physical identity information cannot be
-     * retrieved.
-     *
-     * @return \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation Relationship between the archive and the supplied
-     * physical filesystem location.
-     *
-     * @internal
-     */
-    public function compareArchiveIdentity (string $physical):IdentityRelation {
-
-        return PhysicalIdentity::compare(
-            $this->archive,
-            $physical
-        );
-
-    }
-
-    /**
      * {@inheritDoc}
      *
      * <code>
@@ -600,6 +565,57 @@ final readonly class Phar implements Readable, Listable, IdentityAware, Director
         }
 
         throw new ChecksumException;
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $safety = $driver->transferSafety(
+     *     new StoragePath('resources/config.json'),
+     *     $destination_driver,
+     *     new StoragePath('config.json')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::entry() To validate the logical source path.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::physicalTransferSafety() To assess conflicts with the
+     * containing archive.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::SAFE To represent a safe transfer.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::UNSAFE To represent an unsupported or conflicting
+     * transfer.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::UNKNOWN To represent undetermined transfer safety.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If a logical storage path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If physical identity information cannot
+     * be retrieved.
+     * @throws \FireHub\Core\Exception\FireHubException If a storage path cannot be resolved.
+     */
+    public function transferSafety (Path $source, Driver $destination_driver, Path $destination):TransferSafety {
+
+        $this->entry($source);
+
+        $destination = $destination instanceof StoragePath
+            ? $destination
+            : new StoragePath($destination->value());
+
+        return match (true) {
+
+            $destination_driver instanceof Memory => TransferSafety::SAFE,
+
+            $destination_driver instanceof Local => $destination_driver->physicalTransferSafety(
+                $this->archive,
+                $destination
+            ),
+
+            $destination_driver instanceof self => TransferSafety::UNSAFE,
+
+            default => TransferSafety::UNKNOWN
+
+        };
 
     }
 

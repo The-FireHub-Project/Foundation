@@ -13,16 +13,18 @@
 
 namespace FireHub\Foundation\IO\Storage\Driver;
 
-use FireHub\Core\Boundary\IO\Storage\Path;
+use FireHub\Core\Boundary\IO\Storage\ {
+    Driver, Path
+};
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
     Appendable, CapacityAware, ChecksumAware, Copyable, DirectoryCopyable, DirectoryMovable, DirectoryWritable,
-    IdentityAware, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable
+    IdentityAware, Listable, Locatable, MetadataAware, MimeTypeAware, Movable, Readable, TransferAware
 };
 use FireHub\Core\Boundary\IO\Stream\ {
     Readable as ReadableStream, Writable as WritableStream
 };
 use FireHub\Core\Meta\Enum\ {
-    Hash\Algorithm, IO\Storage\IdentityRelation
+    Hash\Algorithm, IO\Storage\IdentityRelation, IO\Storage\TransferSafety
 };
 use FireHub\Core\Foundation\Constant\ {
     Environment\Php\PlatformInfo, Numeric\IntegerLimits
@@ -73,7 +75,7 @@ use Throwable;
  */
 final readonly class Local implements Readable, Appendable, Locatable, Copyable, Movable, Listable, IdentityAware,
     DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware,
-    CapacityAware {
+    CapacityAware, TransferAware {
 
     /**
      * ### Storage path resolver
@@ -510,8 +512,6 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      *
      * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve physical storage locations.
      * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::compare() To compare physical storage locations.
-     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::compareArchiveIdentity() To compare a physical storage location
-     * with a containing PHAR archive.
      *
      * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
      * Logical path of the storage object addressed by this driver.
@@ -534,20 +534,8 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      */
     public function compareIdentity (Path $path, IdentityAware $other, Path $other_path):IdentityRelation {
 
-        if ($other instanceof Phar) {
-
-            $physical = $this->resolver->resolveFile($path);
-
-            return match ($other->compareArchiveIdentity($physical)) {
-
-                IdentityRelation::DISTINCT => IdentityRelation::DISTINCT,
-
-                IdentityRelation::SAME,
-                IdentityRelation::UNKNOWN => IdentityRelation::UNKNOWN
-
-            };
-
-        }
+        if ($other instanceof Phar)
+            return IdentityRelation::DISTINCT;
 
         if (!$other instanceof self)
             return IdentityRelation::UNKNOWN;
@@ -1436,6 +1424,105 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
 
         /** @var non-negative-int */
         return Runtime\Math::max(0, $this->capacity() - $this->freeSpace());
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $safety = $driver->transferSafety(
+     *     new StoragePath('example.txt'),
+     *     $destination_driver,
+     *     new StoragePath('backup.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve physical storage locations.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::transferSafety() To assess physical storage
+     * transfer safety.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::SAFE To represent a safe transfer.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::UNKNOWN To represent undetermined transfer safety.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If physical identity information cannot
+     * be retrieved.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
+     * symbolic link.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If an intermediate path component
+     * is not a directory.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
+     * storage root directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
+     */
+    public function transferSafety (Path $source, Driver $destination_driver, Path $destination):TransferSafety {
+
+        $physical_source = $this->resolver->resolveFile($source);
+
+        if ($destination_driver instanceof Memory)
+            return TransferSafety::SAFE;
+
+        if (!$destination_driver instanceof self)
+            return TransferSafety::UNKNOWN;
+
+        return $destination_driver->physicalTransferSafety(
+            $physical_source,
+            $destination
+        );
+
+    }
+
+    /**
+     * ### Determines to transfer safety from a physical storage dependency
+     *
+     * Determines whether writing to the addressed local storage location may compromise the supplied physical
+     * filesystem object.
+     *
+     * The supplied physical source path must already be resolved and validated by the caller.
+     *
+     * <code>
+     * $safety = $driver->physicalTransferSafety(
+     *     '/var/storage/core.phar',
+     *     new StoragePath('backup.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve the destination location.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::transferSafety() To assess physical storage
+     * transfer safety.
+     *
+     * @param non-empty-string $physical_source <p>
+     * Resolved physical source path.
+     * </p>
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $destination <p>
+     * Logical destination storage path.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If physical identity information cannot
+     * be retrieved.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
+     * symbolic link.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If an intermediate path component
+     * is not a directory.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
+     * storage root directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
+     *
+     * @return \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety Safety of writing to the destination location.
+     *
+     * @internal
+     */
+    public function physicalTransferSafety (string $physical_source, Path $destination):TransferSafety {
+
+        return PhysicalIdentity::transferSafety(
+            $physical_source,
+            $this->resolver->resolveFile($destination)
+        );
 
     }
 
