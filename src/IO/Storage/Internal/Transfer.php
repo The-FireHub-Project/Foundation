@@ -61,7 +61,6 @@ final readonly class Transfer {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::copy() To delegate same-disk copy operations.
      * @uses \FireHub\Foundation\IO\Storage\Internal\Transfer::shouldTransfer() To determine whether a cross-disk
      * transfer is safe and necessary.
      * @uses \FireHub\Foundation\IO\Storage\Internal\Transfer::transfer() To transfer storage object contents.
@@ -89,14 +88,6 @@ final readonly class Transfer {
      */
     public static function copy (Disk $source_disk, string|Path $source, Disk $destination_disk, string|Path $destination):void {
 
-        if ($source_disk === $destination_disk) {
-
-            $source_disk->copy($source, $destination);
-
-            return;
-
-        }
-
         if (!self::shouldTransfer($source_disk, $source, $destination_disk, $destination))
             return;
 
@@ -123,7 +114,6 @@ final readonly class Transfer {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::move() To delegate same-disk move operations.
      * @uses \FireHub\Core\Boundary\IO\Storage\Disk::delete() To remove the source object after a successful transfer.
      * @uses \FireHub\Foundation\IO\Storage\Internal\Transfer::shouldTransfer() To determine whether a cross-disk
      * transfer is safe and necessary.
@@ -155,14 +145,6 @@ final readonly class Transfer {
      * @return void
      */
     public static function move (Disk $source_disk, string|Path $source, Disk $destination_disk, string|Path $destination):void {
-
-        if ($source_disk === $destination_disk) {
-
-            $source_disk->move($source, $destination);
-
-            return;
-
-        }
 
         if (!self::shouldTransfer($source_disk, $source, $destination_disk, $destination, true))
             return;

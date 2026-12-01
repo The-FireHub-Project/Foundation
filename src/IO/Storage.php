@@ -237,10 +237,21 @@ final class Storage implements StorageContract {
      */
     public function copy (string $source_disk, string|PathContract $source, string $destination_disk, string|PathContract $destination):void {
 
+        $storage_source_disk = $this->disk($source_disk);
+        $storage_destination_disk = $this->disk($destination_disk);
+
+        if ($storage_source_disk === $storage_destination_disk) {
+
+            $storage_source_disk->copy($source, $destination);
+
+            return;
+
+        }
+
         Transfer::copy(
-            $this->disk($source_disk),
+            $storage_source_disk,
             $source,
-            $this->disk($destination_disk),
+            $storage_destination_disk,
             $destination
         );
 
@@ -270,10 +281,21 @@ final class Storage implements StorageContract {
      */
     public function move (string $source_disk, string|PathContract $source, string $destination_disk, string|PathContract $destination):void {
 
+        $storage_source_disk = $this->disk($source_disk);
+        $storage_destination_disk = $this->disk($destination_disk);
+
+        if ($storage_source_disk === $storage_destination_disk) {
+
+            $storage_source_disk->move($source, $destination);
+
+            return;
+
+        }
+
         Transfer::move(
-            $this->disk($source_disk),
+            $storage_source_disk,
             $source,
-            $this->disk($destination_disk),
+            $storage_destination_disk,
             $destination
         );
 
