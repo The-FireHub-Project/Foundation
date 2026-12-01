@@ -18,18 +18,16 @@ use FireHub\Core\Boundary\IO\Storage\ {
 };
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
     Appendable, CapabilityAware, ChecksumAware, Copyable, DirectoryAware, DirectoryCopyable, DirectoryMovable,
-    DirectoryWritable, IdentityAware, Listable, MetadataAware, MimeTypeAware, Movable, Readable, Writable
+    DirectoryWritable, Listable, MetadataAware, MimeTypeAware, Movable, Readable, Writable
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
-use FireHub\Core\Meta\Enum\ {
-    Hash\Algorithm, IO\Storage\IdentityRelation
-};
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Core\Type\ {
     Hash\Digest, Media\MediaType
 };
 use FireHub\Foundation\IO\Storage\Metadata;
 use FireHub\Foundation\IO\Storage\Internal\ {
-    Capabilities, ScopedPathResolver
+    Capabilities, IdentityDecorator, ScopedPathResolver
 };
 use FireHub\Runtime;
 
@@ -52,9 +50,9 @@ use FireHub\Runtime;
  *
  * @since 1.0.0
  */
-final readonly class ScopedDriver implements Readable, Appendable, Copyable, Movable, Listable, IdentityAware,
-    DirectoryAware, DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware, ChecksumAware,
-    CapabilityAware {
+final readonly class ScopedDriver extends IdentityDecorator implements Readable, Appendable, Copyable, Movable,
+    Listable, DirectoryAware, DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware,
+    ChecksumAware, CapabilityAware {
 
     /**
      * ### Scoped storage path resolver
@@ -79,10 +77,9 @@ final readonly class ScopedDriver implements Readable, Appendable, Copyable, Mov
      *
      * @return void
      */
-    public function __construct (
-        private Driver $driver,
-        Path $scope
-    ) {
+    public function __construct (Driver $driver, Path $scope) {
+
+        parent::__construct($driver);
 
         $this->resolver = new ScopedPathResolver($scope);
 
@@ -114,102 +111,6 @@ final readonly class ScopedDriver implements Readable, Appendable, Copyable, Mov
             return true;
 
         return Capabilities::supports($this->driver, $capability);
-
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <code>
-     * $identity = $driver->identity(
-     *     new \FireHub\Foundation\IO\Storage\Path('profile.json')
-     * );
-     * </code>
-     *
-     * @since 1.0.0
-     *
-     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::resolve() To resolve the identity-aware storage
-     * driver.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\ScopedPathResolver::resolve() To resolve the scope-relative
-     * storage path.
-     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware::identity() To retrieve the underlying storage
-     * object identity.
-     *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
-     * driver does not support object identification.
-     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
-     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
-     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
-     *
-     * @return null|non-empty-string Canonical storage object identity.
-     */
-    public function identity (Path $path):?string {
-
-        return Capabilities::resolve(
-            $this->driver,
-            IdentityAware::class
-        )->identity(
-            $this->resolver->resolve($path)
-        );
-
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <code>
-     * $relation = $driver->compareIdentity(
-     *     $path,
-     *     $other,
-     *     $other_path
-     * );
-     * </code>
-     *
-     * @since 1.0.0
-     *
-     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::resolve() To resolve the identity-aware storage
-     * driver.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To determine whether the other storage
-     * driver supports object identification.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\ScopedPathResolver::resolve() To resolve scope-relative storage
-     * paths.
-     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware::compareIdentity() To compare the underlying
-     * storage object identities.
-     *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
-     * driver does not support object identification.
-     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
-     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
-     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
-     */
-    public function compareIdentity (Path $path, IdentityAware $other, Path $other_path):IdentityRelation {
-
-        $driver = Capabilities::resolve(
-            $this->driver,
-            IdentityAware::class
-        );
-
-        $path = $this->resolver->resolve($path);
-
-        if (!Capabilities::supports($other, IdentityAware::class))
-            return IdentityRelation::UNKNOWN;
-
-        if ($other instanceof self) {
-
-            $other_path = $other->resolver->resolve($other_path);
-
-            $other = Capabilities::resolve(
-                $other->driver,
-                IdentityAware::class
-            );
-
-        }
-
-        return $driver->compareIdentity(
-            $path,
-            $other,
-            $other_path
-        );
 
     }
 
@@ -763,6 +664,24 @@ final readonly class ScopedDriver implements Readable, Appendable, Copyable, Mov
             $this->resolver->resolve($path),
             $algorithm
         );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\ScopedPathResolver::resolve() To resolve the underlying logical
+     * storage path.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    protected function identityPath (Path $path):Path {
+
+        return $this->resolver->resolve($path);
 
     }
 
