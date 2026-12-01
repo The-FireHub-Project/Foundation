@@ -17,11 +17,13 @@ use FireHub\Core\Boundary\IO\Storage\ {
     Driver, Metadata, Path
 };
 use FireHub\Core\Boundary\IO\Storage\Driver\ {
-    CapabilityAware, CapacityAware, ChecksumAware, DirectoryAware,
-    Listable, MetadataAware, MimeTypeAware, Readable
+    CapabilityAware, CapacityAware, ChecksumAware, DirectoryAware, IdentityAware, Listable, MetadataAware,
+    MimeTypeAware, Readable
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
-use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Core\Meta\Enum\ {
+    Hash\Algorithm, IO\Storage\IdentityRelation
+};
 use FireHub\Core\Type\ {
     Hash\Digest, Media\MediaType
 };
@@ -46,8 +48,8 @@ use FireHub\Runtime;
  *
  * @since 1.0.0
  */
-final readonly class ReadOnlyDriver implements Readable, Listable, DirectoryAware, MetadataAware, MimeTypeAware,
-    ChecksumAware, CapacityAware, CapabilityAware {
+final readonly class ReadOnlyDriver implements Readable, Listable, IdentityAware, DirectoryAware, MetadataAware,
+    MimeTypeAware, ChecksumAware, CapacityAware, CapabilityAware {
 
     /**
      * ### Constructor
@@ -62,22 +64,6 @@ final readonly class ReadOnlyDriver implements Readable, Listable, DirectoryAwar
     public function __construct (
         private Driver $driver
     ) {}
-
-    /**
-     * ### Determines whether a stored object exists
-     * @since 1.0.0
-     *
-     * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
-     * Logical storage path.
-     * </p>
-     *
-     * @return bool True if the object exists.
-     */
-    public function exists (Path $path):bool {
-
-        return $this->driver->exists($path);
-
-    }
 
     /**
      * ### Determines whether a capability is available
@@ -109,6 +95,99 @@ final readonly class ReadOnlyDriver implements Readable, Listable, DirectoryAwar
             return true;
 
         return Capabilities::supports($this->driver, $capability);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $identity = $driver->identity(
+     *     new \FireHub\Foundation\IO\Storage\Path('example.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::resolve() To resolve the identity-aware storage
+     * driver.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware::identity() To retrieve the underlying storage
+     * object identity.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
+     * driver does not support object identification.
+     *
+     * @return null|non-empty-string Canonical storage object identity.
+     */
+    public function identity (Path $path):?string {
+
+        return Capabilities::resolve(
+            $this->driver,
+            IdentityAware::class
+        )->identity($path);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $relation = $driver->compareIdentity(
+     *     $path,
+     *     $other,
+     *     $other_path
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::resolve() To resolve the identity-aware storage
+     * driver.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To determine whether the other storage
+     * driver supports object identification.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\IdentityAware::compareIdentity() To compare the underlying
+     * storage object identities.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the underlying storage
+     * driver does not support object identification.
+     */
+    public function compareIdentity (Path $path, IdentityAware $other, Path $other_path):IdentityRelation {
+
+        $driver = Capabilities::resolve(
+            $this->driver,
+            IdentityAware::class
+        );
+
+        if (!Capabilities::supports($other, IdentityAware::class))
+            return IdentityRelation::UNKNOWN;
+
+        if ($other instanceof self)
+            $other = Capabilities::resolve(
+                $other->driver,
+                IdentityAware::class
+            );
+
+        return $driver->compareIdentity(
+            $path,
+            $other,
+            $other_path
+        );
+
+    }
+
+    /**
+     * ### Determines whether a stored object exists
+     * @since 1.0.0
+     *
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
+     * Logical storage path.
+     * </p>
+     *
+     * @return bool True if the object exists.
+     */
+    public function exists (Path $path):bool {
+
+        return $this->driver->exists($path);
 
     }
 
