@@ -45,11 +45,15 @@ final readonly class PhysicalIdentity {
     private function __construct () {}
 
     /**
-     * ### Compares physical filesystem locations
+     * ### Compares physical storage identities
      *
-     * Determines whether two resolved physical filesystem paths identify the same or distinct storage locations.
+     * Compares resolved filesystem locations using path equality, location availability, and filesystem identity
+     * information.
      *
-     * The supplied paths must already be resolved and validated by the caller.
+     * Identical filesystem identifiers do not necessarily represent identical storage addresses because multiple
+     * filesystem entries may reference the same underlying filesystem object.
+     *
+     * Identity comparisons do not provide guarantees against concurrent filesystem modifications.
      *
      * <code>
      * $relation = PhysicalIdentity::compare(
@@ -60,14 +64,11 @@ final readonly class PhysicalIdentity {
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Core\Foundation\Constant\Environment\Php\PlatformInfo::OS_FAMILY To determine the operating
-     * system family.
      * @uses \FireHub\Runtime\FileSystem\Metadata::clearCache() To clear cached filesystem information.
-     * @uses \FireHub\Runtime\FileSystem\File::exist() To determine whether filesystem objects exist.
-     * @uses \FireHub\Runtime\FileSystem\Metadata::statistics() To retrieve filesystem object identifiers.
-     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::SAME To represent identical storage locations.
-     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::DISTINCT To represent distinct storage locations.
-     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::UNKNOWN To represent undetermined storage locations.
+     * @uses \FireHub\Runtime\FileSystem\File::exist() To determine filesystem location availability.
+     * @uses \FireHub\Runtime\FileSystem\Metadata::statistics() To retrieve filesystem identity information.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::isMissing() To determine whether a filesystem
+     * location is unoccupied.
      *
      * @param non-empty-string $source <p>
      * Resolved physical source path.
@@ -79,26 +80,33 @@ final readonly class PhysicalIdentity {
      * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If filesystem identity information cannot
      * be retrieved.
      *
-     * @return \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation Relationship between the physical storage locations.
+     * @return \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation Relationship between physical storage identities.
      */
     public static function compare (string $source, string $destination):IdentityRelation {
 
         if ($source === $destination)
             return IdentityRelation::SAME;
 
-        Runtime\FileSystem\Metadata::clearCache(true, $source);
-        Runtime\FileSystem\Metadata::clearCache(true, $destination);
-
-        $source_exists = Runtime\FileSystem\File::exist($source);
-        $destination_exists = Runtime\FileSystem\File::exist($destination);
-
-        if (!$source_exists || !$destination_exists)
-            return IdentityRelation::UNKNOWN;
-
-        if (PlatformInfo::OS_FAMILY === 'Windows')
-            return IdentityRelation::UNKNOWN;
-
         try {
+
+            Runtime\FileSystem\Metadata::clearCache(true, $source);
+            Runtime\FileSystem\Metadata::clearCache(true, $destination);
+
+            $source_exists = Runtime\FileSystem\File::exist($source);
+            $destination_exists = Runtime\FileSystem\File::exist($destination);
+
+            if (!$source_exists && !$destination_exists)
+                return IdentityRelation::UNKNOWN;
+
+            if (!$source_exists)
+                return self::isMissing($source)
+                    ? IdentityRelation::DISTINCT
+                    : IdentityRelation::UNKNOWN;
+
+            if (!$destination_exists)
+                return self::isMissing($destination)
+                    ? IdentityRelation::DISTINCT
+                    : IdentityRelation::UNKNOWN;
 
             $source_statistics = Runtime\FileSystem\Metadata::statistics($source);
             $destination_statistics = Runtime\FileSystem\Metadata::statistics($destination);
@@ -109,7 +117,8 @@ final readonly class PhysicalIdentity {
             if (
                 $source_statistics['dev'] !== $destination_statistics['dev']
                 || $source_statistics['ino'] !== $destination_statistics['ino']
-            ) return IdentityRelation::DISTINCT;
+            )
+                return IdentityRelation::DISTINCT;
 
             return IdentityRelation::UNKNOWN;
 

@@ -26,9 +26,7 @@ use FireHub\Core\Boundary\IO\Stream\ {
 use FireHub\Core\Meta\Enum\ {
     Hash\Algorithm, IO\Storage\IdentityRelation, IO\Storage\TransferSafety
 };
-use FireHub\Core\Foundation\Constant\ {
-    Environment\Php\PlatformInfo, Numeric\IntegerLimits
-};
+use FireHub\Core\Foundation\Constant\Numeric\IntegerLimits;
 use FireHub\Foundation\IO\Storage\ {
     Permissions, Metadata
 };
@@ -45,7 +43,8 @@ use FireHub\Foundation\Media\MediaType;
 use FireHub\Foundation\Hash\Digest;
 use FireHub\Core\Exception\FireHubException;
 use FireHub\Foundation\IO\Storage\Exception\ {
-    CapacityException, ChecksumException, IdentityException, MetadataException, MimeTypeException
+    CapacityException, ChecksumException, IdentityException, MetadataException, MimeTypeException, WriteException,
+    UnsafeTransferException
 };
 use FireHub\Runtime\Exception\ {
     DiskSpaceException, PathResolutionException
@@ -780,22 +779,28 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      *
      * <code>
      * $driver->copy(
-     *     new \FireHub\Foundation\IO\Storage\Path('example.txt'),
-     *     new \FireHub\Foundation\IO\Storage\Path('backup.txt')
+     *     new StoragePath('documents/example.txt'),
+     *     new StoragePath('backup/example.txt')
      * );
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::locate() To resolve the existing source file.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve the destination file path.
-     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::sameLocation() To determine whether both paths identify the
-     * same filesystem location.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\AtomicWriter::write() To replace the destination file through a
-     * temporary file.
-     * @uses \FireHub\Foundation\IO\Stream\File::close() To release the source file stream.
-     * @uses \FireHub\Foundation\IO\Stream\Copier::copy() To copy the source file contents.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::locate() To locate the source storage object.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve the destination
+     * storage location.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::shouldTransfer() To determine whether copying
+     * should be performed.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\AtomicWriter::write() To replace the destination
+     * storage object.
+     * @uses \FireHub\Foundation\IO\Stream\Copier::copy() To copy storage object contents.
      *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the source object does not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsafeTransferException If the storage object cannot
+     * be copied safely.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\WriteException If the destination object cannot be written.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If physical identity information
+     * cannot be retrieved.
      * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
      * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
      * symbolic link.
@@ -804,30 +809,28 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
      * storage root directory.
      * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
-     *
-     * @return void
      */
     public function copy (Path $source, Path $destination):void {
 
-        $resolved_source = $this->resolver->locate($source);
-        $resolved_destination = $this->resolver->resolveFile($destination);
+        $physical_source = $this->resolver->locate($source);
+        $physical_destination = $this->resolver->resolveFile($destination);
 
-        if ($this->sameLocation($resolved_source, $resolved_destination))
+        if (!$this->shouldTransfer($physical_source, $physical_destination))
             return;
 
         AtomicWriter::write(
-            $resolved_destination,
-            static function (WritableStream $stream) use ($resolved_source):void {
+            $physical_destination,
+            static function (WritableStream $stream) use ($physical_source):void {
 
-                $file = new File($resolved_source, Runtime\Stream\Enum\OpenMode::READ_BINARY);
+                $source_stream = new File($physical_source);
 
                 try {
 
-                    Copier::copy($file, $stream);
+                    Copier::copy($source_stream, $stream);
 
                 } finally {
 
-                    $file->close();
+                    $source_stream->close();
 
                 }
 
@@ -842,19 +845,24 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      *
      * <code>
      * $driver->move(
-     *     new \FireHub\Foundation\IO\Storage\Path('example.txt'),
-     *     new \FireHub\Foundation\IO\Storage\Path('archive/example.txt')
+     *     new StoragePath('documents/example.txt'),
+     *     new StoragePath('backup/example.txt')
      * );
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::locate() To resolve the existing source file.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve the destination file path.
-     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::sameLocation() To determine whether both paths identify the
-     * same filesystem location.
-     * @uses \FireHub\Runtime\FileSystem\File::rename() To move the source file to the destination location.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::locate() To locate the source storage object.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve the destination
+     * storage location.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::shouldTransfer() To determine whether moving
+     * should be performed.
+     * @uses \FireHub\Runtime\FileSystem\File::rename() To move the physical storage object.
      *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the source object does not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsafeTransferException If the storage object cannot
+     * be moved safely.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\WriteException If the storage object cannot be moved.
      * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
      * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
      * symbolic link.
@@ -863,18 +871,29 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
      * storage root directory.
      * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
-     *
-     * @return void
      */
     public function move (Path $source, Path $destination):void {
 
-        $resolved_source = $this->resolver->locate($source);
-        $resolved_destination = $this->resolver->resolveFile($destination);
+        $physical_source = $this->resolver->locate($source);
+        $physical_destination = $this->resolver->resolveFile($destination);
 
-        if ($this->sameLocation($resolved_source, $resolved_destination))
+        if (!$this->shouldTransfer($physical_source, $physical_destination))
             return;
 
-        Runtime\FileSystem\File::rename($resolved_source, $resolved_destination);
+        try {
+
+            Runtime\FileSystem\File::rename(
+                $physical_source,
+                $physical_destination
+            );
+
+        } catch (FireHubException $exception) {
+
+            throw new WriteException(
+                previous: $exception
+            );
+
+        }
 
     }
 
@@ -1527,34 +1546,49 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
     }
 
     /**
-     * ### Determines whether two filesystem paths identify the same location
+     * ### Determines whether a physical storage transfer should be performed
      *
-     * Compares resolved filesystem paths.
+     * Compares resolved physical filesystem locations and prevents transfers between locations whose identities
+     * cannot be reliably distinguished.
      *
-     * Windows paths are compared using an ASCII case-insensitive comparison. Other filesystem paths are compared
-     * using a case-sensitive comparison.
-     *
-     * This comparison does not guarantee physical file identity when filesystem aliases or hard links are involved.
+     * Returns false when both locations represent the same storage address.
      * @since 1.0.0
      *
-     * @uses \FireHub\Runtime\PlatformInfo::OS_FAMILY To determine the operating system family.
-     * @uses \FireHub\Runtime\Str\SB\Compare::lexical() To compare paths lexically.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::compare() To compare physical storage
+     * identities.
      *
      * @param non-empty-string $source <p>
-     * Resolved physical source file path.
+     * Resolved physical source path.
      * </p>
      * @param non-empty-string $destination <p>
-     * Resolved physical destination file path.
+     * Resolved physical destination path.
      * </p>
      *
-     * @return bool True if both paths identify the same filesystem location according to the configured comparison
-     * strategy.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If physical identity information
+     * cannot be retrieved.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsafeTransferException If the physical storage transfer
+     * cannot be performed safely.
+     *
+     * @return bool True if the transfer should be performed, false if both locations represent the same
+     * storage address.
      */
-    private function sameLocation (string $source, string $destination):bool {
+    private function shouldTransfer (string $source, string $destination):bool {
 
-        return PlatformInfo::OS_FAMILY === 'Windows'
-            ? Runtime\Str\SB\Compare::lexical($source, $destination, false) === 0
-            : $source === $destination;
+        $identity = PhysicalIdentity::compare($source, $destination);
+
+        return match ($identity) {
+
+            IdentityRelation::SAME => false,
+
+            IdentityRelation::DISTINCT => true,
+
+            IdentityRelation::UNKNOWN => throw new UnsafeTransferException(context: [
+                'source' => $source,
+                'destination' => $destination,
+                'identity' => $identity->name
+            ])
+
+        };
 
     }
 
