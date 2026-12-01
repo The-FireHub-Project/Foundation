@@ -27,7 +27,7 @@ use FireHub\Core\Type\ {
 };
 use FireHub\Foundation\IO\Storage\Metadata;
 use FireHub\Foundation\IO\Storage\Internal\ {
-    Capabilities, IdentityDecorator, ScopedPathResolver
+    Capabilities, ScopedPathResolver, StorageDecorator
 };
 use FireHub\Runtime;
 
@@ -50,7 +50,7 @@ use FireHub\Runtime;
  *
  * @since 1.0.0
  */
-final readonly class ScopedDriver extends IdentityDecorator implements Readable, Appendable, Copyable, Movable,
+final readonly class ScopedDriver extends StorageDecorator implements Readable, Appendable, Copyable, Movable,
     Listable, DirectoryAware, DirectoryWritable, DirectoryCopyable, DirectoryMovable, MetadataAware, MimeTypeAware,
     ChecksumAware, CapabilityAware {
 
@@ -679,7 +679,7 @@ final readonly class ScopedDriver extends IdentityDecorator implements Readable,
      * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      */
-    protected function identityPath (Path $path):Path {
+    protected function resolvePath (Path $path):Path {
 
         return $this->resolver->resolve($path);
 

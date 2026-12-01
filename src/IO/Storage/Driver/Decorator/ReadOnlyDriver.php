@@ -25,7 +25,7 @@ use FireHub\Core\Type\ {
     Hash\Digest, Media\MediaType
 };
 use FireHub\Foundation\IO\Storage\Internal\ {
-    Capabilities, IdentityDecorator
+    Capabilities, StorageDecorator
 };
 use FireHub\Runtime;
 
@@ -47,7 +47,7 @@ use FireHub\Runtime;
  *
  * @since 1.0.0
  */
-final readonly class ReadOnlyDriver extends IdentityDecorator implements Readable, Listable, DirectoryAware,
+final readonly class ReadOnlyDriver extends StorageDecorator implements Readable, Listable, DirectoryAware,
     MetadataAware, MimeTypeAware, ChecksumAware, CapacityAware, CapabilityAware {
 
     /**
@@ -345,7 +345,7 @@ final readonly class ReadOnlyDriver extends IdentityDecorator implements Readabl
      *
      * @since 1.0.0
      */
-    protected function identityPath (Path $path):Path {
+    protected function resolvePath  (Path $path):Path {
 
         return $path;
 

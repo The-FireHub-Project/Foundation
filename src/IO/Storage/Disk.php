@@ -24,7 +24,9 @@ use FireHub\Core\Type\ {
 use FireHub\Core\Meta\Enum\ {
     Hash\Algorithm, IO\Storage\IdentityRelation, IO\Storage\TransferSafety
 };
-use FireHub\Foundation\IO\Storage\Internal\Capabilities;
+use FireHub\Foundation\IO\Storage\Internal\ {
+    Capabilities, StorageDecorator
+};
 use FireHub\Foundation\IO\Storage\Exception\ {
     ObjectNotFoundException, UnsupportedOperationException
 };
@@ -1308,26 +1310,17 @@ final readonly class Disk implements DiskContract {
      *
      * <code>
      * $safety = $source_disk->transferSafety(
-     *     'resources/config.json',
+     *     'example.txt',
      *     $destination_disk,
-     *     'config.json'
+     *     'backup.txt'
      * );
-     *
-     * if ($safety === TransferSafety::SAFE) {
-     *
-     *     // Perform the transfer.
-     *
-     * }
      * </code>
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Foundation\IO\Storage\Disk::isTransferAware() To determine whether transfer safety assessments
-     * are supported.
      * @uses \FireHub\Foundation\IO\Storage\Disk::path() To normalize logical storage paths.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::resolve() To resolve the transfer-aware driver.
-     * @uses \FireHub\Core\Boundary\IO\Storage\Driver\TransferAware::transferSafety() To assess transfer safety.
-     * @uses \FireHub\Core\Meta\Enum\IO\Storage\TransferSafety::UNKNOWN To represent undetermined transfer safety.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\StorageDecorator::assessTransfer() To assess transfer safety
+     * between underlying storage locations.
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
      * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
@@ -1338,13 +1331,11 @@ final readonly class Disk implements DiskContract {
         $source = $this->path($source);
         $destination = $this->path($destination);
 
-        if (!$destination_disk instanceof self || !$this->isTransferAware())
+        if (!$destination_disk instanceof self)
             return TransferSafety::UNKNOWN;
 
-        return Capabilities::resolve(
+        return StorageDecorator::assessTransfer(
             $this->driver,
-            TransferAware::class
-        )->transferSafety(
             $source,
             $destination_disk->driver,
             $destination
