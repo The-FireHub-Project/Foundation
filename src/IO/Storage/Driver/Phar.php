@@ -29,7 +29,9 @@ use FireHub\Foundation\IO\Stream\Phar as PharStream;
 use FireHub\Foundation\IO\Storage\ {
     Metadata, Path as StoragePath
 };
-use FireHub\Foundation\IO\Storage\Internal\PharDirectoryIterator;
+use FireHub\Foundation\IO\Storage\Internal\ {
+    PharDirectoryIterator, PhysicalIdentity
+};
 use FireHub\Foundation\Hash\Digest;
 use FireHub\Foundation\Media\MediaType;
 use FireHub\Foundation\Temporal\ {
@@ -287,15 +289,14 @@ final readonly class Phar implements Readable, Listable, IdentityAware, Director
      *
      * @since 1.0.0
      *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::compare() To compare containing PHAR archives.
      * @uses \FireHub\Foundation\IO\Storage\Path::value() To retrieve normalized logical storage paths.
-     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::SAME To represent identical storage locations.
-     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::DISTINCT To represent distinct storage locations.
-     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::UNKNOWN To represent undetermined storage locations.
      *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If a logical storage path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If archive identity information cannot be
+     * retrieved.
+     * @throws \FireHub\Core\Exception\FireHubException If path validation fails.
      * @throws \FireHub\Core\Type\Exception\ValueObjectException If path validation fails.
-     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
-     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
-     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
      */
     public function compareIdentity (Path $path, IdentityAware $other, Path $other_path):IdentityRelation {
 
@@ -313,12 +314,57 @@ final readonly class Phar implements Readable, Listable, IdentityAware, Director
             ? $other_path
             : new StoragePath($other_path->value());
 
-        if ($this->archive !== $other->archive)
-            return IdentityRelation::UNKNOWN;
+        return match (PhysicalIdentity::compare(
+            $this->archive,
+            $other->archive
+        )) {
 
-        return $path->value() === $other_path->value()
-            ? IdentityRelation::SAME
-            : IdentityRelation::DISTINCT;
+            IdentityRelation::SAME => $path->value() === $other_path->value()
+                ? IdentityRelation::SAME
+                : IdentityRelation::DISTINCT,
+
+            IdentityRelation::DISTINCT => IdentityRelation::DISTINCT,
+
+            IdentityRelation::UNKNOWN => IdentityRelation::UNKNOWN
+
+        };
+
+    }
+
+    /**
+     * ### Compares the containing archive with a physical storage location
+     *
+     * Determines the identity relationship between the containing PHAR archive and a resolved physical filesystem
+     * location.
+     *
+     * <code>
+     * $relation = $driver->compareArchiveIdentity(
+     *     '/var/storage/core.phar'
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::compare() To compare physical filesystem locations.
+     *
+     * @param non-empty-string $physical <p>
+     * Resolved physical filesystem path.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If physical identity information cannot be
+     * retrieved.
+     *
+     * @return \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation Relationship between the archive and the supplied
+     * physical filesystem location.
+     *
+     * @internal
+     */
+    public function compareArchiveIdentity (string $physical):IdentityRelation {
+
+        return PhysicalIdentity::compare(
+            $this->archive,
+            $physical
+        );
 
     }
 

@@ -31,7 +31,7 @@ use FireHub\Foundation\IO\Storage\ {
     Permissions, Metadata
 };
 use FireHub\Foundation\IO\Storage\Internal\ {
-    AtomicWriter, DirectoryIterator, DirectoryOperator, PathResolver
+    AtomicWriter, DirectoryIterator, DirectoryOperator, PathResolver, PhysicalIdentity
 };
 use FireHub\Foundation\IO\Stream\ {
     Copier, File, Writer
@@ -508,8 +508,10 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      *
      * @since 1.0.0
      *
-     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve physical storage file paths.
-     * @uses \FireHub\Foundation\IO\Storage\Driver\Local::compareLocations() To compare resolved filesystem locations.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolveFile() To resolve physical storage locations.
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PhysicalIdentity::compare() To compare physical storage locations.
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::compareArchiveIdentity() To compare a physical storage location
+     * with a containing PHAR archive.
      *
      * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
      * Logical path of the storage object addressed by this driver.
@@ -521,22 +523,39 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
      * Logical path of the storage object addressed by the other driver.
      * </p>
      *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If the filesystem identity comparison fails
-     * operationally.
-     * @uses \FireHub\Foundation\IO\Storage\Internal\PathResolver::resolve() To resolve the logical storage path.
-     * @uses \FireHub\Runtime\FileSystem\Metadata::clearCache() To invalidate cached filesystem metadata.
-     * @uses \FireHub\Runtime\FileSystem\File::exist() To determine whether the filesystem object exists.
-     * @uses \FireHub\Runtime\FileSystem\File::isFile() To validate the filesystem object type.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical path is invalid.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\SymbolicLinkNotAllowedException If a path component is a
+     * symbolic link.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If an intermediate path component
+     * is not a directory.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\PathOutsideRootException If the resolved path is outside the
+     * storage root directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an existing filesystem path cannot be resolved.
      */
     public function compareIdentity (Path $path, IdentityAware $other, Path $other_path):IdentityRelation {
+
+        if ($other instanceof Phar) {
+
+            $physical = $this->resolver->resolveFile($path);
+
+            return match ($other->compareArchiveIdentity($physical)) {
+
+                IdentityRelation::DISTINCT => IdentityRelation::DISTINCT,
+
+                IdentityRelation::SAME,
+                IdentityRelation::UNKNOWN => IdentityRelation::UNKNOWN
+
+            };
+
+        }
 
         if (!$other instanceof self)
             return IdentityRelation::UNKNOWN;
 
-        $source = $this->resolver->resolveFile($path);
-        $destination = $other->resolver->resolveFile($other_path);
-
-        return $this->compareLocations($source, $destination);
+        return PhysicalIdentity::compare(
+            $this->resolver->resolveFile($path),
+            $other->resolver->resolveFile($other_path)
+        );
 
     }
 
@@ -1480,72 +1499,6 @@ final readonly class Local implements Readable, Appendable, Locatable, Copyable,
                 ]);
 
         return (int)$space;
-
-    }
-
-    /**
-     * ### Compares resolved filesystem locations
-     *
-     * Determines whether two resolved filesystem addresses identify the same or distinct storage locations.
-     * @since 1.0.0
-     *
-     * @uses \FireHub\Runtime\FileSystem\Metadata::clearCache() To invalidate cached filesystem metadata.
-     * @uses \FireHub\Runtime\FileSystem\File::exist() To determine whether a filesystem object exists.
-     * @uses \FireHub\Runtime\FileSystem\Metadata::statistics() To retrieve filesystem object statistics.
-     *
-     * @param non-empty-string $source <p>
-     * Resolved source filesystem path.
-     * </p>
-     * @param non-empty-string $destination <p>
-     * Resolved destination filesystem path.
-     * </p>
-     *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\IdentityException If filesystem metadata cannot be retrieved.
-     *
-     * @return \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation Relationship between the filesystem locations.
-     */
-    private function compareLocations (string $source, string $destination):IdentityRelation {
-
-        if ($source === $destination)
-            return IdentityRelation::SAME;
-
-        Runtime\FileSystem\Metadata::clearCache(true, $source);
-        Runtime\FileSystem\Metadata::clearCache(true, $destination);
-
-        $source_exists = Runtime\FileSystem\File::exist($source);
-        $destination_exists = Runtime\FileSystem\File::exist($destination);
-
-        if ($source_exists !== $destination_exists)
-            return IdentityRelation::DISTINCT;
-
-        if (!$source_exists)
-            return IdentityRelation::UNKNOWN;
-
-        if (PlatformInfo::OS_FAMILY === 'Windows')
-            return IdentityRelation::UNKNOWN;
-
-        try {
-
-            $source_statistics = Runtime\FileSystem\Metadata::statistics($source);
-            $destination_statistics = Runtime\FileSystem\Metadata::statistics($destination);
-
-            if (
-                $source_statistics['ino'] === 0
-                || $destination_statistics['ino'] === 0
-            ) return IdentityRelation::UNKNOWN;
-
-            return (
-                $source_statistics['dev'] !== $destination_statistics['dev']
-                || $source_statistics['ino'] !== $destination_statistics['ino']
-            ) ? IdentityRelation::DISTINCT : IdentityRelation::UNKNOWN;
-
-        } catch (FireHubException $exception) {
-
-            throw new IdentityException(
-                previous: $exception
-            );
-
-        }
 
     }
 
