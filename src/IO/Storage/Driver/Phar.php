@@ -14,15 +14,17 @@
 namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\ {
-    Driver\ChecksumAware, Driver\DirectoryAware, Driver\Listable, Driver\MetadataAware, Driver\MimeTypeAware,
-    Driver\Readable, Metadata as MetadataContract, Path
+    Driver\ChecksumAware, Driver\DirectoryAware, Driver\IdentityAware, Driver\Listable, Driver\MetadataAware,
+    Driver\MimeTypeAware, Driver\Readable, Metadata as MetadataContract, Path
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
 use FireHub\Core\Type\ {
     Hash\Digest as DigestContract,
     Media\MediaType as MediaTypeContract
 };
-use FireHub\Core\Meta\Enum\Hash\Algorithm;
+use FireHub\Core\Meta\Enum\ {
+    Hash\Algorithm, IO\Storage\IdentityRelation
+};
 use FireHub\Foundation\IO\Stream\Phar as PharStream;
 use FireHub\Foundation\IO\Storage\ {
     Metadata, Path as StoragePath
@@ -59,7 +61,8 @@ use Phar as InternalPhar, Throwable;
  *
  * @since 1.0.0
  */
-final readonly class Phar implements Readable, Listable, DirectoryAware, MetadataAware, MimeTypeAware, ChecksumAware {
+final readonly class Phar implements Readable, Listable, IdentityAware, DirectoryAware, MetadataAware, MimeTypeAware,
+    ChecksumAware{
 
     /**
      * ### Absolute archive path
@@ -239,6 +242,83 @@ final readonly class Phar implements Readable, Listable, DirectoryAware, Metadat
             $path->value(),
             Runtime\Stream\Enum\OpenMode::READ_BINARY
         );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $identity = $driver->identity(
+     *     new StoragePath('resources/config.json')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::entry() To resolve the archive entry URL.
+     * @uses \FireHub\Runtime\Hash::hash() To generate an opaque storage identity.
+     * @uses \FireHub\Core\Meta\Enum\Hash\Algorithm::SHA256 As the identity hashing algorithm.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the logical storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If identity generation fails.
+     *
+     * @return non-empty-string Opaque archive entry identity.
+     */
+    public function identity (Path $path):string {
+
+        return 'phar:'.Runtime\Hash::hash(
+                Algorithm::SHA256,
+                $this->entry($path)
+            );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $relation = $driver->compareIdentity(
+     *     new StoragePath('resources/config.json'),
+     *     $other,
+     *     new StoragePath('resources/config.json')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Path::value() To retrieve normalized logical storage paths.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::SAME To represent identical storage locations.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::DISTINCT To represent distinct storage locations.
+     * @uses \FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation::UNKNOWN To represent undetermined storage locations.
+     *
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If path validation fails.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function compareIdentity (Path $path, IdentityAware $other, Path $other_path):IdentityRelation {
+
+        $path = $path instanceof StoragePath
+            ? $path
+            : new StoragePath($path->value());
+
+        if ($other instanceof Memory)
+            return IdentityRelation::DISTINCT;
+
+        if (!$other instanceof self)
+            return IdentityRelation::UNKNOWN;
+
+        $other_path = $other_path instanceof StoragePath
+            ? $other_path
+            : new StoragePath($other_path->value());
+
+        if ($this->archive !== $other->archive)
+            return IdentityRelation::UNKNOWN;
+
+        return $path->value() === $other_path->value()
+            ? IdentityRelation::SAME
+            : IdentityRelation::DISTINCT;
 
     }
 
