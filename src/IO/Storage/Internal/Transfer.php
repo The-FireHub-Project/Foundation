@@ -16,7 +16,9 @@ namespace FireHub\Foundation\IO\Storage\Internal;
 use FireHub\Core\Boundary\IO\Storage\{
     Disk, Path
 };
-use FireHub\Core\Meta\Enum\IO\Storage\IdentityRelation;
+use FireHub\Core\Meta\Enum\IO\Storage\ {
+    IdentityRelation, TransferSafety
+};
 use FireHub\Foundation\IO\Storage\Exception\{
     PartialMoveException, ObjectNotFoundException, TransferException, UnsafeTransferException,
     UnsupportedOperationException
@@ -78,8 +80,6 @@ final readonly class Transfer {
      * </p>
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the source object does not exist.
-     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the required storage
-     * operations are unsupported.
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsafeTransferException If the storage locations cannot be
      * reliably distinguished.
      * @throws \FireHub\Foundation\IO\Storage\Exception\TransferException If the cross-disk transfer fails.
@@ -97,19 +97,10 @@ final readonly class Transfer {
 
         }
 
-        if (!self::shouldTransfer(
-            $source_disk,
-            $source,
-            $destination_disk,
-            $destination
-        )) return;
+        if (!self::shouldTransfer($source_disk, $source, $destination_disk, $destination))
+            return;
 
-        self::transfer(
-            $source_disk,
-            $source,
-            $destination_disk,
-            $destination
-        );
+        self::transfer($source_disk, $source, $destination_disk, $destination);
 
     }
 
@@ -133,7 +124,6 @@ final readonly class Transfer {
      * @since 1.0.0
      *
      * @uses \FireHub\Core\Boundary\IO\Storage\Disk::move() To delegate same-disk move operations.
-     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::isWritable() To determine whether source removal is supported.
      * @uses \FireHub\Core\Boundary\IO\Storage\Disk::delete() To remove the source object after a successful transfer.
      * @uses \FireHub\Foundation\IO\Storage\Internal\Transfer::shouldTransfer() To determine whether a cross-disk
      * transfer is safe and necessary.
@@ -174,24 +164,10 @@ final readonly class Transfer {
 
         }
 
-        if (!self::shouldTransfer(
-            $source_disk,
-            $source,
-            $destination_disk,
-            $destination
-        )) return;
+        if (!self::shouldTransfer($source_disk, $source, $destination_disk, $destination, true))
+            return;
 
-        if (!$source_disk->isWritable())
-            throw new UnsupportedOperationException(
-                'The source storage disk does not support object removal.'
-            );
-
-        self::transfer(
-            $source_disk,
-            $source,
-            $destination_disk,
-            $destination
-        );
+        self::transfer($source_disk, $source, $destination_disk, $destination);
 
         try {
 
@@ -210,12 +186,19 @@ final readonly class Transfer {
     /**
      * ### Determines whether a cross-disk transfer should be performed
      *
-     * Rejects indeterminate storage location relationships and skips transfers between identical storage locations.
+     * Verifies source object existence, storage object identity, required storage capabilities, and transfer safety
+     * before allowing a cross-disk transfer.
+     *
+     * Cross-disk moves additionally require distinct storage object identities and source writability.
+     *
+     * Returns false when both storage locations represent the same storage object.
      * @since 1.0.0
      *
      * @uses \FireHub\Core\Boundary\IO\Storage\Disk::exists() To verify source object existence.
-     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::compareIdentity() To determine the relationship between storage
-     * locations.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::compareIdentity() To compare storage object identities.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::isReadable() To verify source readability.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::isWritable() To verify storage writability.
+     * @uses \FireHub\Core\Boundary\IO\Storage\Disk::transferSafety() To assess transfer safety.
      *
      * @param \FireHub\Core\Boundary\IO\Storage\Disk $source_disk <p>
      * Source storage disk.
@@ -229,6 +212,9 @@ final readonly class Transfer {
      * @param non-empty-string|\FireHub\Core\Boundary\IO\Storage\Path $destination <p>
      * Destination storage object path.
      * </p>
+     * @param bool $move <p>
+     * Indicates whether the transfer is a move operation.
+     * </p>
      *
      * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the source object does not exist.
      * @throws \FireHub\Foundation\IO\Storage\Exception\UnsafeTransferException If the storage location relationship
@@ -238,26 +224,58 @@ final readonly class Transfer {
      * @return bool True if a transfer is necessary and the locations are reported as distinct, false if they are
      * identical.
      */
-    private static function shouldTransfer (Disk $source_disk, string|Path $source, Disk $destination_disk, string|Path $destination):bool {
+    private static function shouldTransfer (Disk $source_disk, string|Path $source, Disk $destination_disk, string|Path $destination, bool $move = false):bool {
 
         if (!$source_disk->exists($source))
-            throw new ObjectNotFoundException(
-                context: ['path' => (string) $source]
-            );
+            throw new ObjectNotFoundException(context: [
+                'path' => (string)$source
+            ]);
 
-        return match ($source_disk->compareIdentity(
+        $identity = $source_disk->compareIdentity(
             $source,
             $destination_disk,
             $destination
-        )) {
+        );
 
-            IdentityRelation::SAME => false,
+        if ($identity === IdentityRelation::SAME)
+            return false;
 
-            IdentityRelation::DISTINCT => true,
+        if (!$source_disk->isReadable())
+            throw new UnsupportedOperationException(context: [
+                'operation' => 'read'
+            ]);
 
-            IdentityRelation::UNKNOWN => throw new UnsafeTransferException
+        if (!$destination_disk->isWritable())
+            throw new UnsupportedOperationException(context: [
+                'operation' => 'write'
+            ]);
 
-        };
+        if ($move && !$source_disk->isWritable())
+            throw new UnsupportedOperationException(context: [
+                'operation' => 'delete'
+            ]);
+
+        if ($move && $identity !== IdentityRelation::DISTINCT)
+            throw new UnsafeTransferException(context: [
+                'source' => (string)$source,
+                'destination' => (string)$destination,
+                'identity' => $identity->name
+            ]);
+
+        $safety = $source_disk->transferSafety(
+            $source,
+            $destination_disk,
+            $destination
+        );
+
+        if ($safety !== TransferSafety::SAFE)
+            throw new UnsafeTransferException(context: [
+                'source' => (string)$source,
+                'destination' => (string)$destination,
+                'safety' => $safety->name
+            ]);
+
+        return true;
 
     }
 
@@ -288,24 +306,12 @@ final readonly class Transfer {
      * Destination storage object path.
      * </p>
      *
-     * @throws \FireHub\Foundation\IO\Storage\Exception\UnsupportedOperationException If the required storage
-     * operations are unsupported.
      * @throws \FireHub\Foundation\IO\Storage\Exception\TransferException If the stream transfer or stream closing
      * operation fails.
      *
      * @return void
      */
     private static function transfer (Disk $source_disk, string|Path $source, Disk $destination_disk, string|Path $destination):void {
-
-        if (!$source_disk->isReadable())
-            throw new UnsupportedOperationException(
-                'The source storage disk does not support reading.'
-            );
-
-        if (!$destination_disk->isWritable())
-            throw new UnsupportedOperationException(
-                'The destination storage disk does not support writing.'
-            );
 
         try {
 
