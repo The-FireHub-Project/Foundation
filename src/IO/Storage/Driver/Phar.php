@@ -14,14 +14,28 @@
 namespace FireHub\Foundation\IO\Storage\Driver;
 
 use FireHub\Core\Boundary\IO\Storage\ {
-    Driver\DirectoryAware, Driver\Listable, Driver\Readable, Path
+    Driver\ChecksumAware, Driver\DirectoryAware, Driver\Listable, Driver\MetadataAware, Driver\MimeTypeAware,
+    Driver\Readable, Metadata as MetadataContract, Path
 };
 use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
+use FireHub\Core\Type\ {
+    Hash\Digest as DigestContract,
+    Media\MediaType as MediaTypeContract
+};
+use FireHub\Core\Meta\Enum\Hash\Algorithm;
 use FireHub\Foundation\IO\Stream\Phar as PharStream;
-use FireHub\Foundation\IO\Storage\Path as StoragePath;
+use FireHub\Foundation\IO\Storage\ {
+    Metadata, Path as StoragePath
+};
 use FireHub\Foundation\IO\Storage\Internal\PharDirectoryIterator;
+use FireHub\Foundation\Hash\Digest;
+use FireHub\Foundation\Media\MediaType;
+use FireHub\Foundation\Temporal\ {
+    DateTime, UnixTimestamp
+};
+use FireHub\Core\Exception\FireHubException;
 use FireHub\Foundation\IO\Storage\Exception\ {
-    InvalidArchiveException, ObjectNotFoundException
+    ChecksumException, InvalidArchiveException, MetadataException, MimeTypeException, ObjectNotFoundException
 };
 use FireHub\Runtime;
 use Phar as InternalPhar, Throwable;
@@ -45,7 +59,7 @@ use Phar as InternalPhar, Throwable;
  *
  * @since 1.0.0
  */
-final readonly class Phar implements Readable, Listable, DirectoryAware {
+final readonly class Phar implements Readable, Listable, DirectoryAware, MetadataAware, MimeTypeAware, ChecksumAware {
 
     /**
      * ### Absolute archive path
@@ -308,6 +322,162 @@ final readonly class Phar implements Readable, Listable, DirectoryAware {
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $metadata = $driver->metadata(
+     *     new StoragePath('resources/example.txt')
+     * );
+     *
+     * echo $metadata->size();
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::locateEntry() To locate the archive entry.
+     * @uses \FireHub\Runtime\FileSystem\Metadata::clearCache() To clear cached archive entry statistics.
+     * @uses \FireHub\Runtime\FileSystem\Metadata::statistics() To retrieve archive entry statistics.
+     * @uses \FireHub\Foundation\Temporal\DateTime::fromTimestamp() To construct the last modification date.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the requested archive entry does
+     * not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\MetadataException If archive entry metadata cannot be
+     * retrieved.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function metadata (Path $path):MetadataContract {
+
+        $path = $path instanceof StoragePath
+            ? $path
+            : new StoragePath($path->value());
+
+        $entry = $this->locateEntry($path);
+
+        try {
+
+            Runtime\FileSystem\Metadata::clearCache(true, $entry);
+
+            $statistics = Runtime\FileSystem\Metadata::statistics($entry);
+
+            return new Metadata(
+                $path,
+                $statistics['size'],
+                DateTime::fromTimestamp(
+                    new UnixTimestamp($statistics['mtime'])
+                )
+            );
+
+        } catch (FireHubException $exception) {
+
+            throw new MetadataException(
+                previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $media_type = $driver->mimeType(
+     *     new StoragePath('resources/logo.png')
+     * );
+     *
+     * echo $media_type?->value();
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::locateEntry() To locate the archive entry.
+     * @uses \FireHub\Runtime\FileSystem\Info::file() To determine the archive entry MIME type.
+     * @uses \FireHub\Foundation\Media\MediaType::parse() To construct the media type value object.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the requested archive entry does
+     * not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\MimeTypeException If MIME type detection fails.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function mimeType (Path $path):?MediaTypeContract {
+
+        $entry = $this->locateEntry($path);
+
+        try {
+
+            $info = new Runtime\FileSystem\Info(
+                [Runtime\FileSystem\InfoFlag::MIME_TYPE]
+            );
+
+            $mime_type = $info->file($entry);
+
+            return $mime_type !== ''
+                ? MediaType::parse($mime_type)
+                : null;
+
+        } catch (FireHubException $exception) {
+
+            throw new MimeTypeException(
+                previous: $exception
+            );
+
+        }
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $digest = $driver->checksum(
+     *     new StoragePath('resources/example.txt'),
+     *     Algorithm::SHA256
+     * );
+     *
+     * echo $digest->value();
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::locateEntry() To locate the archive entry.
+     * @uses \FireHub\Runtime\Hash::file() To calculate the archive entry checksum.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the requested archive entry does
+     * not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ChecksumException If the archive entry checksum cannot be
+     * calculated.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function checksum (Path $path, Algorithm $algorithm = Algorithm::SHA256):DigestContract {
+
+        $entry = $this->locateEntry($path);
+
+        try {
+
+            $digest = Runtime\Hash::file($algorithm, $entry);
+
+            if ($digest !== false)
+                return new Digest($algorithm, $digest);
+
+        } catch (FireHubException $exception) {
+
+            throw new ChecksumException(
+                previous: $exception
+            );
+
+        }
+
+        throw new ChecksumException;
+
+    }
+
+    /**
      * ### Resolves a PHAR archive entry
      *
      * Converts a logical storage path into a PHAR stream URL.
@@ -332,6 +502,39 @@ final readonly class Phar implements Readable, Listable, DirectoryAware {
             : new StoragePath($path->value());
 
         return 'phar://'.$this->archive.'/'.$path->value();
+
+    }
+
+    /**
+     * ### Locates an existing PHAR archive entry
+     *
+     * Resolves a logical storage path into a PHAR stream URL and verifies that the addressed entry is an existing
+     * regular file.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::entry() To resolve the archive entry URL.
+     * @uses \FireHub\Runtime\FileSystem\File::isFile() To verify that the archive entry exists.
+     *
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
+     * Logical path inside the archive.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the requested archive file does
+     * not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return non-empty-string Existing archive entry URL.
+     */
+    private function locateEntry (Path $path):string {
+
+        $entry = $this->entry($path);
+
+        if (!Runtime\FileSystem\File::isFile($entry))
+            throw new ObjectNotFoundException;
+
+        return $entry;
 
     }
 
