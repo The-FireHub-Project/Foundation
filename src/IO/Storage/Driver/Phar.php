@@ -1,0 +1,338 @@
+<?php declare(strict_types = 1);
+
+/**
+ * This file is part of the FireHub Project ecosystem
+ *
+ * @author Danijel Galić <danijel.galic@outlook.com>
+ * @copyright 2026-present The FireHub Project - All rights reserved
+ * @license https://opensource.org/license/Apache-2-0 Apache License, Version 2.0
+ *
+ * @php-version >=8.5
+ * @package Foundation
+ */
+
+namespace FireHub\Foundation\IO\Storage\Driver;
+
+use FireHub\Core\Boundary\IO\Storage\ {
+    Driver\DirectoryAware, Driver\Listable, Driver\Readable, Path
+};
+use FireHub\Core\Boundary\IO\Stream\Readable as ReadableStream;
+use FireHub\Foundation\IO\Stream\Phar as PharStream;
+use FireHub\Foundation\IO\Storage\Path as StoragePath;
+use FireHub\Foundation\IO\Storage\Internal\PharDirectoryIterator;
+use FireHub\Foundation\IO\Storage\Exception\ {
+    InvalidArchiveException, ObjectNotFoundException
+};
+use FireHub\Runtime;
+use Phar as InternalPhar, Throwable;
+
+/**
+ * ### PHAR archive storage driver
+ *
+ * Provides read-only access to files stored inside an existing PHAR archive.
+ *
+ * Storage paths are relative to the archive root.
+ *
+ * <code>
+ * $driver = new Phar(
+ *     __DIR__.'/core.phar'
+ * );
+ *
+ * $contents = $driver->get(
+ *     new \FireHub\Foundation\IO\Storage\Path('resources/example.txt')
+ * );
+ * </code>
+ *
+ * @since 1.0.0
+ */
+final readonly class Phar implements Readable, Listable, DirectoryAware {
+
+    /**
+     * ### Absolute archive path
+     * @since 1.0.0
+     *
+     * @var non-empty-string
+     */
+    private string $archive;
+
+    /**
+     * ### Archive directory iterator
+     * @since 1.0.0
+     */
+    private PharDirectoryIterator $iterator;
+
+    /**
+     * ### Constructor
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Runtime\System\Extension::hasExtension() To check if the PHP Phar extension is available.
+     * @uses \FireHub\Runtime\FileSystem\Path::absolute() To resolve the archive path.
+     * @uses \FireHub\Runtime\FileSystem\File::isFile() To check if the archive exists.
+     *
+     * @param non-empty-string $archive <p>
+     * Path to an existing PHAR archive.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidArchiveException If the archive is invalid or
+     * inaccessible.
+     *
+     * @return void
+     */
+    public function __construct (string $archive) {
+
+        if (!Runtime\System\Extension::hasExtension('phar'))
+            throw new InvalidArchiveException(
+                'The PHP Phar extension is unavailable.'
+            );
+
+        if ($archive === '')
+            throw new InvalidArchiveException(
+                'The archive path cannot be empty.'
+            );
+
+        try {
+
+            $resolved = Runtime\FileSystem\Path::absolute($archive);
+
+        } catch (Throwable $exception) {
+
+            throw new InvalidArchiveException(
+                previous: $exception
+            );
+
+        }
+
+        if (!Runtime\FileSystem\File::isFile($resolved))
+            throw new InvalidArchiveException(
+                'The specified archive does not exist.'
+            );
+
+        try {
+
+            new InternalPhar($resolved);
+
+        } catch (Throwable $exception) {
+
+            throw new InvalidArchiveException(
+                previous: $exception
+            );
+
+        }
+
+        $this->archive = $resolved;
+
+        $this->iterator = new PharDirectoryIterator($resolved);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $driver->exists(new Path('resources/example.txt'));
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Core\Boundary\IO\Storage\Driver::exists() To determine whether the stored object exists.
+     * @uses \FireHub\Runtime\FileSystem\File::isFile() To determine whether the archive entry exists.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function exists (Path $path):bool {
+
+        return Runtime\FileSystem\File::isFile(
+            $this->entry($path)
+        );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $contents = $driver->get(
+     *     new Path('resources/example.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::readStream() To retrieve the archive entry stream.
+     * @uses \FireHub\Core\Boundary\IO\Stream\Readable::contents() To retrieve the archive entry contents.
+     * @uses \FireHub\Core\Boundary\IO\Stream\Readable::close() To release the stream.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the requested archive entry does
+     * not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function get (Path $path):string {
+
+        $stream = $this->readStream($path);
+
+        try {
+
+            return $stream->contents();
+
+        } finally {
+
+            $stream->close();
+
+        }
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $stream = $driver->readStream(
+     *     new Path('resources/example.txt')
+     * );
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::exists() To check if the archive entry exists.
+     * @uses \FireHub\Foundation\IO\Stream\Phar::open() To open the archive entry stream.
+     * @uses \FireHub\Core\Boundary\IO\Stream\Readable::close() To release the stream.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\ObjectNotFoundException If the requested archive entry does
+     * not exist.
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function readStream (Path $path):ReadableStream {
+
+        $path = $path instanceof StoragePath
+            ? $path
+            : new StoragePath($path->value());
+
+        if (!$this->exists($path))
+            throw new ObjectNotFoundException(
+                context: [
+                    'path' => $path->value()
+                ]
+            );
+
+        return new PharStream(
+            $this->archive,
+            $path->value(),
+            Runtime\Stream\Enum\OpenMode::READ_BINARY
+        );
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * foreach ($driver->files(new StoragePath('resources')) as $path) {
+     *
+     *     echo $path->value();
+     *
+     * }
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PharDirectoryIterator::files() To enumerate stored files.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If the specified entry is not a
+     * directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an archive traversal operation fails.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If path validation fails.
+     */
+    public function files (?Path $directory = null, bool $recursive = false):iterable {
+
+        return $this->iterator->files($directory, $recursive);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * foreach ($driver->directories(null, true) as $path) {
+     *
+     *     echo $path->value();
+     *
+     * }
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Internal\PharDirectoryIterator::directories() To enumerate archive
+     * directories.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidObjectTypeException If the specified entry is not a
+     * directory.
+     * @throws \FireHub\Core\Exception\FireHubException If an archive traversal operation fails.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If path validation fails.
+     */
+    public function directories (?Path $directory = null, bool $recursive = false):iterable {
+
+        return $this->iterator->directories($directory, $recursive);
+
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <code>
+     * $driver->directoryExists(new StoragePath('resources'));
+     * </code>
+     *
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Foundation\IO\Storage\Driver\Phar::entry() To resolve the archive entry URL.
+     * @uses \FireHub\Runtime\FileSystem\Folder::exists() To determine whether the archive directory exists.
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     */
+    public function directoryExists (?Path $directory = null):bool {
+
+        return Runtime\FileSystem\Folder::exists(
+            $directory === null
+                ? 'phar://'.$this->archive.'/'
+                : $this->entry($directory)
+        );
+
+    }
+
+    /**
+     * ### Resolves a PHAR archive entry
+     *
+     * Converts a logical storage path into a PHAR stream URL.
+     * @since 1.0.0
+     *
+     * @uses \FireHub\Core\Boundary\IO\Storage\Path::value() To retrieve the logical path value.
+     *
+     * @param \FireHub\Core\Boundary\IO\Storage\Path $path <p>
+     * Logical path inside the archive.
+     * </p>
+     *
+     * @throws \FireHub\Foundation\IO\Storage\Exception\InvalidPathException If the storage path is invalid.
+     * @throws \FireHub\Core\Exception\FireHubException If the condition is not met.
+     * @throws \FireHub\Core\Type\Exception\ValueObjectException If the exception is not a FireHubException.
+     *
+     * @return non-empty-string PHAR entry URL.
+     */
+    private function entry (Path $path):string {
+
+        $path = $path instanceof StoragePath
+            ? $path
+            : new StoragePath($path->value());
+
+        return 'phar://'.$this->archive.'/'.$path->value();
+
+    }
+
+}

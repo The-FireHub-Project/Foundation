@@ -643,6 +643,7 @@ final readonly class Disk implements DiskContract {
      * @since 1.0.0
      *
      * @uses \FireHub\Foundation\IO\Storage\Disk::isCopyable() To determine whether the disk supports fallback moving.
+     * @uses \FireHub\Foundation\IO\Storage\Disk::isWritable() To determine whether the storage driver supports writing.
      * @uses \FireHub\Foundation\IO\Storage\Internal\Capabilities::supports() To check if the driver supports a
      * capability.
      *
@@ -651,7 +652,7 @@ final readonly class Disk implements DiskContract {
     public function isMovable ():bool {
 
         return Capabilities::supports($this->driver, Driver\Movable::class)
-            || $this->isCopyable();
+            || ($this->isCopyable() && $this->isWritable());
 
     }
 
