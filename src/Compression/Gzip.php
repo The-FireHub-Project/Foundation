@@ -132,10 +132,6 @@ final readonly class Gzip implements Codec {
      * @uses self::canCompress() To check if the native GZIP compression function is available.
      * @uses \FireHub\Runtime\Compression\Gzip::compress() To compress the binary data.
      *
-     * @param string $data <p>
-     * Binary data to compress.
-     * </p>
-     *
      * @throws \FireHub\Foundation\Compression\Exception\CompressionUnavailableException If the native GZIP
      * compression function is unavailable.
      * @throws \FireHub\Core\Exception\Runtime\CompressionException If GZIP compression fails.
@@ -169,15 +165,6 @@ final readonly class Gzip implements Codec {
      * @uses \FireHub\Runtime\Compression\Gzip::decompress() To decompress the binary data.
      * @uses \FireHub\Runtime\Str\SB\Inspection::length() To check the length of the decompressed data.
      *
-     * @param string $data <p>
-     * GZIP-compressed binary data.
-     * </p>
-     * @param non-negative-int $max_length [optional] <p>
-     * Maximum permitted decompressed output size in bytes.
-     *
-     * A value of 0 disables the explicit limit.
-     * </p>
-     *
      * @throws \FireHub\Foundation\Compression\Exception\DecompressionUnavailableException If the native GZIP
      * decompression function is unavailable.
      * @throws \FireHub\Core\Exception\Runtime\DecompressionException If GZIP decompression fails or exceeds the
@@ -205,7 +192,9 @@ final readonly class Gzip implements Codec {
 
         if ($max_length > 0 && Runtime\Str\SB\Inspection::length($decompressed) > $max_length)
             throw new DecompressionException(
-                context: ['max_length' => $max_length]
+                context: [
+                    'max_length' => $max_length
+                ]
             );
 
         return $decompressed;
