@@ -79,6 +79,7 @@ readonly class StackFactory {
      */
     public function arr (array $values):Stack {
 
+        /** @var \FireHub\Foundation\DataStructure\Stack<TValue> */
         return new Stack(
             new ListStorage(new ArrayInit($values))
         );
@@ -109,6 +110,7 @@ readonly class StackFactory {
      */
     public function arrCallback (Closure $callback):Stack {
 
+        /** @var \FireHub\Foundation\DataStructure\Stack<TValue> */
         return new Stack(
             new ListStorage(new ArrayCallbackInit($callback))
         );
@@ -139,6 +141,7 @@ readonly class StackFactory {
      */
     public function generator (Closure $callback):Stack {
 
+        /** @var \FireHub\Foundation\DataStructure\Stack<TValue> */
         return new Stack(
             new ListStorage(new GeneratorCallbackInit($callback))
         );
@@ -169,6 +172,7 @@ readonly class StackFactory {
      */
     public function fill (int $length, mixed $value):Stack {
 
+        /** @var \FireHub\Foundation\DataStructure\Stack<TValue> */
         return new Stack(
             new ListStorage(new FillInit($length, $value))
         );
@@ -204,6 +208,7 @@ readonly class StackFactory {
      */
     public function range (int|float $start, int|float $end, int|float $step = 1):Stack {
 
+        /** @var \FireHub\Foundation\DataStructure\Stack<TValue> */
         return new Stack(
             new ListStorage(new RangeInit($start, $end, $step))
         );

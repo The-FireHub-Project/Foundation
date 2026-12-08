@@ -79,6 +79,7 @@ readonly class QueueFactory {
      */
     public function arr (array $values):Queue {
 
+        /** @var \FireHub\Foundation\DataStructure\Queue<TValue> */
         return new Queue(
             new ListStorage(new ArrayInit($values))
         );
@@ -109,6 +110,7 @@ readonly class QueueFactory {
      */
     public function arrCallback (Closure $callback):Queue {
 
+        /** @var \FireHub\Foundation\DataStructure\Queue<TValue> */
         return new Queue(
             new ListStorage(new ArrayCallbackInit($callback))
         );
@@ -139,6 +141,7 @@ readonly class QueueFactory {
      */
     public function generator (Closure $callback):Queue {
 
+        /** @var \FireHub\Foundation\DataStructure\Queue<TValue> */
         return new Queue(
             new ListStorage(new GeneratorCallbackInit($callback))
         );
@@ -169,6 +172,7 @@ readonly class QueueFactory {
      */
     public function fill (int $length, mixed $value):Queue {
 
+        /** @var \FireHub\Foundation\DataStructure\Queue<TValue> */
         return new Queue(
             new ListStorage(new FillInit($length, $value))
         );
@@ -207,6 +211,7 @@ readonly class QueueFactory {
      */
     public function range (int|float $start, int|float $end, int|float $step = 1):Queue {
 
+        /** @var \FireHub\Foundation\DataStructure\Queue<TValue> */
         return new Queue(
             new ListStorage(new RangeInit($start, $end, $step))
         );

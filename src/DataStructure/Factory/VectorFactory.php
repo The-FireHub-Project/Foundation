@@ -79,6 +79,7 @@ readonly class VectorFactory {
      */
     public function arr (array $values):Vector {
 
+        /** @var \FireHub\Foundation\DataStructure\Vector<TValue> */
         return new Vector(
             new ListStorage(new ArrayInit($values))
         );
@@ -109,6 +110,7 @@ readonly class VectorFactory {
      */
     public function arrCallback (Closure $callback):Vector {
 
+        /** @var \FireHub\Foundation\DataStructure\Vector<TValue> */
         return new Vector(
             new ListStorage(new ArrayCallbackInit($callback))
         );
@@ -139,6 +141,7 @@ readonly class VectorFactory {
      */
     public function generator (Closure $callback):Vector {
 
+        /** @var \FireHub\Foundation\DataStructure\Vector<TValue> */
         return new Vector(
             new ListStorage(new GeneratorCallbackInit($callback))
         );
@@ -169,6 +172,7 @@ readonly class VectorFactory {
      */
     public function fill (int $length, mixed $value):Vector {
 
+        /** @var \FireHub\Foundation\DataStructure\Vector<TValue> */
         return new Vector(
             new ListStorage(new FillInit($length, $value))
         );
@@ -204,6 +208,7 @@ readonly class VectorFactory {
      */
     public function range (int|float $start, int|float $end, int|float $step = 1):Vector {
 
+        /** @var \FireHub\Foundation\DataStructure\Vector<TValue> */
         return new Vector(
             new ListStorage(new RangeInit($start, $end, $step))
         );

@@ -59,6 +59,7 @@ readonly class StructFactory {
      */
     public function arr (array $values):Struct {
 
+        /** @var \FireHub\Foundation\DataStructure\Struct<TKey, TValue> */
         return new Struct(
             new HashStorage(
                 new ArrHash(
@@ -94,6 +95,7 @@ readonly class StructFactory {
      */
     public function arrCallback (Closure $callback):Struct {
 
+        /** @var \FireHub\Foundation\DataStructure\Struct<TKey, TValue> */
         return new Struct(
             new HashStorage(
                 new ArrHash(
@@ -130,6 +132,7 @@ readonly class StructFactory {
      */
     public function generator (Closure $callback):Struct {
 
+        /** @var \FireHub\Foundation\DataStructure\Struct<TKey, TValue> */
         return new Struct(
             new HashStorage(
                 new ArrHash(

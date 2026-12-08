@@ -55,6 +55,7 @@ readonly class TupleFactory {
      */
     public function arr (array $values):Tuple {
 
+        /** @var \FireHub\Foundation\DataStructure\Tuple<TValue> */
         return new Tuple(
             new FixedStorage(
                 Runtime\Arr\Inspection::count($values),
@@ -91,6 +92,7 @@ readonly class TupleFactory {
      */
     public function arrCallback (int $capacity, Closure $callback):Tuple {
 
+        /** @var \FireHub\Foundation\DataStructure\Tuple<TValue> */
         return new Tuple(
             new FixedStorage(
                 $capacity,
@@ -126,6 +128,7 @@ readonly class TupleFactory {
      */
     public function generator (int $capacity, Closure $callback):Tuple {
 
+        /** @var \FireHub\Foundation\DataStructure\Tuple<TValue> */
         return new Tuple(
             new FixedStorage(
                 $capacity,
@@ -160,6 +163,7 @@ readonly class TupleFactory {
      */
     public function fill (int $length, mixed $value):Tuple {
 
+        /** @var \FireHub\Foundation\DataStructure\Tuple<TValue> */
         return new Tuple(
             new FixedStorage(
                 $length,

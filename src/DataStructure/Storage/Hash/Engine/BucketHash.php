@@ -756,8 +756,8 @@ final class BucketHash implements Engine {
      * Value associated with the key.
      * </p>
      * @phpstan-param-out array{
-     *     buckets: non-empty-array<string, non-empty-list<array{key?: TKey, value: TValue}>>,
-     *     order: list<TKey>,size: int
+     *     buckets: non-empty-array<string, list<array{key?: TKey, value: TValue}>>,
+     *     order: list<TKey>, size: int
      * } $state
      *
      * @return void

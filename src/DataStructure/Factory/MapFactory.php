@@ -85,6 +85,7 @@ readonly class MapFactory {
      */
     public function arr (array $values):Map {
 
+        /** @var \FireHub\Foundation\DataStructure\Map<TKey, TValue> */
         return new Map(
             new HashStorage(
                 new ArrHash(
@@ -120,6 +121,7 @@ readonly class MapFactory {
      */
     public function arrCallback (Closure $callback):Map {
 
+        /** @var \FireHub\Foundation\DataStructure\Map<TKey, TValue> */
         return new Map(
             new HashStorage(
                 new ArrHash(
@@ -155,6 +157,7 @@ readonly class MapFactory {
      */
     public function generator (Closure $callback):Map {
 
+        /** @var \FireHub\Foundation\DataStructure\Map<TKey, TValue> */
         return new Map(
             new HashStorage(
                 new ArrHash(
