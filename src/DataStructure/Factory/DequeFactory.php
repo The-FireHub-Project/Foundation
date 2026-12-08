@@ -79,6 +79,7 @@ readonly class DequeFactory {
      */
     public function arr (array $values):Deque {
 
+        /** @var \FireHub\Foundation\DataStructure\Deque<TValue> */
         return new Deque(
             new ListStorage(new ArrayInit($values))
         );
@@ -109,6 +110,7 @@ readonly class DequeFactory {
      */
     public function arrCallback (Closure $callback):Deque {
 
+        /** @var \FireHub\Foundation\DataStructure\Deque<TValue> */
         return new Deque(
             new ListStorage(new ArrayCallbackInit($callback))
         );
@@ -139,6 +141,7 @@ readonly class DequeFactory {
      */
     public function generator (Closure $callback):Deque {
 
+        /** @var \FireHub\Foundation\DataStructure\Deque<TValue> */
         return new Deque(
             new ListStorage(new GeneratorCallbackInit($callback))
         );
@@ -169,6 +172,7 @@ readonly class DequeFactory {
      */
     public function fill (int $length, mixed $value):Deque {
 
+        /** @var \FireHub\Foundation\DataStructure\Deque<TValue> */
         return new Deque(
             new ListStorage(new FillInit($length, $value))
         );
@@ -204,6 +208,7 @@ readonly class DequeFactory {
      */
     public function range (int|float $start, int|float $end, int|float $step = 1):Deque {
 
+        /** @var \FireHub\Foundation\DataStructure\Deque<TValue> */
         return new Deque(
             new ListStorage(new RangeInit($start, $end, $step))
         );
