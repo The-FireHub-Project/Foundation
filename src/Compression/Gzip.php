@@ -7,7 +7,7 @@
  * @copyright 2026-present The FireHub Project - All rights reserved
  * @license https://opensource.org/license/Apache-2-0 Apache License, Version 2.0
  *
- * @php-version >=8.5
+ * @php-version >=8.2
  * @package Foundation
  */
 
@@ -15,12 +15,6 @@ namespace FireHub\Foundation\Compression;
 
 use FireHub\Core\Boundary\Compression\Codec;
 use FireHub\Core\Meta\Enum\Compression\Format;
-use FireHub\Core\Exception\Runtime\ {
-    CompressionException, DecompressionException
-};
-use FireHub\Foundation\Compression\Exception\ {
-    CompressionUnavailableException, DecompressionUnavailableException, InvalidCompressionLevelException
-};
 use FireHub\Runtime;
 
 /**
@@ -57,19 +51,11 @@ final readonly class Gzip implements Codec {
      * - 9: Maximum compression.
      * </p>
      *
-     * @throws \FireHub\Foundation\Compression\Exception\InvalidCompressionLevelException If the compression level is
-     * outside the supported range.
-     *
      * @return void
      */
     public function __construct (
         private int $level = -1
-    ) {
-
-        if ($level < -1 || $level > 9)
-            throw new InvalidCompressionLevelException;
-
-    }
+    ) {}
 
     /**
      * {@inheritDoc}
@@ -129,24 +115,16 @@ final readonly class Gzip implements Codec {
      *
      * @since 1.0.0
      *
-     * @uses self::canCompress() To check if the native GZIP compression function is available.
      * @uses \FireHub\Runtime\Compression\Gzip::compress() To compress the binary data.
      *
-     * @throws \FireHub\Foundation\Compression\Exception\CompressionUnavailableException If the native GZIP
-     * compression function is unavailable.
-     * @throws \FireHub\Core\Exception\Runtime\CompressionException If GZIP compression fails.
+     * @throws \FireHub\Runtime\Exception\CompressionUnavailableException If the native GZIP compression function is
+     * unavailable.
+     * @throws \FireHub\Runtime\Exception\InvalidCompressionLevelException If the compression level is invalid.
+     * @throws \FireHub\Runtime\Exception\CompressionException If GZIP compression fails.
      */
     public function compress (string $data):string {
 
-        if (!$this->canCompress())
-            throw new CompressionUnavailableException;
-
-        $compressed = Runtime\Compression\Gzip::compress($data, $this->level);
-
-        if ($compressed === false)
-            throw new CompressionException;
-
-        return $compressed;
+        return Runtime\Compression\Gzip::compress($data, $this->level);
 
     }
 
@@ -161,43 +139,17 @@ final readonly class Gzip implements Codec {
      *
      * @since 1.0.0
      *
-     * @uses self::canDecompress() To check if the native GZIP decompression function is available.
      * @uses \FireHub\Runtime\Compression\Gzip::decompress() To decompress the binary data.
-     * @uses \FireHub\Runtime\Str\SB\Inspection::length() To check the length of the decompressed data.
      *
-     * @throws \FireHub\Foundation\Compression\Exception\DecompressionUnavailableException If the native GZIP
-     * decompression function is unavailable.
-     * @throws \FireHub\Core\Exception\Runtime\DecompressionException If GZIP decompression fails or exceeds the
-     * configured output limit.
-     *
-     * @return string Decompressed binary data.
+     * @throws \FireHub\Runtime\Exception\DecompressionUnavailableException If the native GZIP decompression function
+     * is unavailable.
+     * @throws \FireHub\Runtime\Exception\InvalidDecompressionLengthException If the maximum output length is negative.
+     * @throws \FireHub\Runtime\Exception\DecompressionException If GZIP decompression fails or exceeds the configured
+     * output limit.
      */
     public function decompress (string $data, int $max_length = 0):string {
 
-        if (!$this->canDecompress())
-            throw new DecompressionUnavailableException;
-
-        if ($max_length < 0)
-            throw new DecompressionException(
-                'Maximum output length must be non-negative.',
-                context: [
-                    'max_length' => $max_length
-                ]
-            );
-
-        $decompressed = Runtime\Compression\Gzip::decompress($data, $max_length);
-
-        if ($decompressed === false)
-            throw new DecompressionException;
-
-        if ($max_length > 0 && Runtime\Str\SB\Inspection::length($decompressed) > $max_length)
-            throw new DecompressionException(
-                context: [
-                    'max_length' => $max_length
-                ]
-            );
-
-        return $decompressed;
+        return Runtime\Compression\Gzip::decompress($data, $max_length);
 
     }
 
